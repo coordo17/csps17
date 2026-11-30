@@ -3738,6 +3738,19 @@ function relireChantier() {
       manques.push({ label: 'Adresse du chantier (repérage diag plomb)', fichier: diagPlomb.fichierNom || diagPlomb.objet, fn: function () { relireAdresseDepuisDiagPlombAuto(diagPlomb); } });
     }
   })();
+  // 30/11 (meme audit, demande d'Alain : "relire le chantier doit relire
+  // TOUS les fichiers, sinon c'est relire QUELQUES elements") : le
+  // Contrat de coordination SPS (co-traitant CSPS conception, champs
+  // cspsc-nom/tel/mail) n'etait lu qu'au tout premier depot
+  // (importerContratDepuisFichier) et jamais revu par "Relire le
+  // chantier" -- meme angle mort que nature/adresse ci-dessus.
+  (function () {
+    var contrat = dernierDoc('CONTRAT');
+    var elCsps = document.getElementById('cspsc-nom');
+    if (contrat && elCsps && !elCsps.value.trim()) {
+      manques.push({ label: 'Co-traitant CSPS conception (contrat de coordination)', fichier: contrat.fichierNom || contrat.objet, fn: function () { relireContratAuto(contrat); } });
+    }
+  })();
   // CBT/PGC (05/11, refondu le 20/11 -- demande d'Alain, "mise a jour
   // constante et reelle") : AVANT, seul l'indicateur global faits.cbt.source
   // etait verifie -- un deuxieme CBT depose plus tard (ex : lot Cloture,
@@ -4910,6 +4923,18 @@ async function relireDocumentPlombAuto(entry) {
     showToast('Lecture impossible (' + (entry && (entry.fichierNom || 'document')) + ') : fiche ouverte vide', 'error');
   }
   ouvrirFaitsPlomb(entry && entry.fichierNom, proposition);
+}
+async function relireContratAuto(entry) {
+  if (!entry || !entry.fichierPath) { showToast('Fichier introuvable sur cet appareil (sync partielle ?)', 'error'); return; }
+  try {
+    var donnee = await FichiersLocaux.lire(entry.fichierPath);
+    if (!donnee) throw new Error('fichier absent');
+    var blob = dataUrlVersBlob(donnee);
+    var file = new File([blob], entry.fichierNom || 'document.pdf', { type: entry.fichierType || blob.type });
+    await importerContratDepuisFichier(file);
+  } catch (err) {
+    showToast('Lecture impossible (' + entry.fichierNom + ')', 'error');
+  }
 }
 async function relireNatureDepuisCBTAuto(entry) {
   if (!entry || !entry.fichierPath) { showToast('Fichier introuvable sur cet appareil (sync partielle ?)', 'error'); return; }
