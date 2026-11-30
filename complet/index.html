@@ -3688,17 +3688,39 @@ function relireChantier() {
   function dernierDoc(type) { var l = rjc.filter(function (e) { return e.docRef === type; }); return l.length ? l[l.length - 1] : null; }
   var manques = [];
   var diagDocs = rjc.filter(function (e) { return e.docRef === 'DIAG'; });
-  var diagAmiante = null, diagPlomb = null;
-  diagDocs.forEach(function (e) {
-    var n = normFichierClassement(e.fichierNom || e.objet || '');
-    if (/plomb|crep/.test(n)) diagPlomb = e;
-    else if (/amiante/.test(n)) diagAmiante = e;
-    // un DIAG dont le nom n'evoque ni l'un ni l'autre (ex: une analyse
-    // deposee par erreur sous DIAG) n'est pas retenu ici : on ne veut pas
-    // qu'il soit pris, a tort, pour le rapport amiante ou plomb.
-  });
-  if (diagAmiante && !faits.amiante.source) manques.push({ label: 'Amiante (diagnostic depose)', fichier: diagAmiante.fichierNom || diagAmiante.objet, fn: function () { relireDocumentAmianteAuto(diagAmiante); } });
-  if (diagPlomb && !faits.plomb.source) manques.push({ label: 'Plomb (diagnostic depose)', fichier: diagPlomb.fichierNom || diagPlomb.objet, fn: function () { relireDocumentPlombAuto(diagPlomb); } });
+  // 30/11 (bug trouve par Alain sur l'affaire reelle de Chalonnes : "520
+  // m2 affiche, pourquoi pas 280 m2 ?") : un chantier peut avoir PLUSIEURS
+  // rapports amiante/plomb separes (un par zone + un global -- 7 de
+  // chaque sur Chalonnes). L'ancienne version ne gardait que le DERNIER
+  // document de chaque type (ecrasement par simple affectation dans le
+  // forEach ci-dessus), perdant silencieusement tous les autres. On
+  // applique desormais le meme principe que le CBT/PGC et les Plans :
+  // chaque document amiante/plomb est suivi individuellement
+  // (faits.amiante.documentsLus / faits.plomb.documentsLus, par id
+  // d'entree RJC), et "Relire le chantier" propose de relire tout ce qui
+  // ne l'a pas encore ete, en fusionnant (jamais en ecrasant) avec ce qui
+  // est deja enregistre.
+  var diagDocsAmiante = diagDocs.filter(function (e) { return /amiante/.test(normFichierClassement(e.fichierNom || e.objet || '')); });
+  var diagDocsPlomb = diagDocs.filter(function (e) { return /plomb|crep/.test(normFichierClassement(e.fichierNom || e.objet || '')); });
+  // un DIAG dont le nom n'evoque ni l'un ni l'autre (ex: une analyse
+  // deposee par erreur sous DIAG) n'est retenu dans aucune des deux listes.
+  var lusAmiante = faits.amiante.documentsLus || [];
+  var lusPlomb = faits.plomb.documentsLus || [];
+  var nonLusAmiante = diagDocsAmiante.filter(function (e) { return lusAmiante.indexOf(e.id) === -1; });
+  var nonLusPlomb = diagDocsPlomb.filter(function (e) { return lusPlomb.indexOf(e.id) === -1; });
+  var diagPlomb = diagDocsPlomb.length ? diagDocsPlomb[diagDocsPlomb.length - 1] : null;
+  if (nonLusAmiante.length === 1) {
+    var eAmianteManq = nonLusAmiante[0];
+    manques.push({ label: 'Amiante (diagnostic depose)', fichier: eAmianteManq.fichierNom || eAmianteManq.objet, fn: function () { relireDocumentAmianteAuto(eAmianteManq); } });
+  } else if (nonLusAmiante.length > 1) {
+    manques.push({ label: nonLusAmiante.length + ' document(s) amiante pas encore relus', fichier: 'tout relire en un clic', fn: function () { relireTousDocumentsAmiante(); } });
+  }
+  if (nonLusPlomb.length === 1) {
+    var ePlombManq = nonLusPlomb[0];
+    manques.push({ label: 'Plomb (diagnostic depose)', fichier: ePlombManq.fichierNom || ePlombManq.objet, fn: function () { relireDocumentPlombAuto(ePlombManq); } });
+  } else if (nonLusPlomb.length > 1) {
+    manques.push({ label: nonLusPlomb.length + ' document(s) plomb pas encore relus', fichier: 'tout relire en un clic', fn: function () { relireTousDocumentsPlomb(); } });
+  }
   var contr = dernierDoc('CONTRAINTES');
   if (contr && !faits.reseaux.source && !faits.contraintes.source) manques.push({ label: 'R\u00e9seaux / contraintes du site', fichier: contr.fichierNom || contr.objet, fn: ouvrirFaitsContraintes });
   var plan = dernierDoc('PLAN');
@@ -3958,7 +3980,39 @@ function icCalculerFinDesamiantage(affaire) {
   if (!fin) return null;
   return formatDateFR(fin.toISOString().split('T')[0]);
 }
-function repererPresenceAmiante(texte) {
+// 30/11 (correction agregation multi-documents, cf. relireChantier) :
+// extrait un indice de zone depuis le nom de fichier du diagnostic, quand
+// la convention de nommage du bureau d'etudes en porte un (ex :
+// "52542_stockage_1_-_D2_-_Amiante..." -> "stockage 1" ; un rapport
+// "global" sans zone, ex: "52542_-_D2_-_Amiante...", retourne une chaine
+// vide -- jamais invente, uniquement ce que le nom de fichier porte deja).
+// Sert uniquement a distinguer les zones quand plusieurs rapports du meme
+// risque sont agreges -- aucune incidence si la convention ne correspond
+// pas (retourne '' et le libelle reste comme avant).
+function extraireZoneDepuisNomDiag(nomFichier) {
+  var n = (nomFichier || '');
+  var m = n.match(/^[0-9]+_(?:(.+?)_)?-_D[12]_-_/i);
+  if (m && m[1]) return m[1].replace(/_/g, ' ').trim();
+  return '';
+}
+// Fusionne deux listes de libelles "a ; b ; c" (format utilise par
+// repererPresenceAmiante/repererPresencePlomb) sans jamais effacer ce qui
+// existe deja -- seulement ajouter les libelles absents (dedoublonnage par
+// chaine exacte). Meme esprit que fusionnerPropositionCBT, adapte au
+// format liste-a-puces de ces deux risques.
+function fusionnerLocalisationListe(existant, nouveau) {
+  existant = (existant || '').trim();
+  nouveau = (nouveau || '').trim();
+  if (!nouveau) return existant;
+  if (!existant) return nouveau;
+  var labels = existant.split(/\s*;\s*/).filter(function (s) { return s; });
+  nouveau.split(/\s*;\s*/).forEach(function (l) {
+    l = l.trim();
+    if (l && labels.indexOf(l) === -1) labels.push(l);
+  });
+  return labels.join(' ; ');
+}
+function repererPresenceAmiante(texte, zoneHint) {
   // 30/11 (demande d'Alain, suite a son screenshot du rapport amiante
   // Chalonnes montrant "Identifiant / Zone / Quantification / Resultat :
   // Presence d'amiante" -- "si je l'ai lu aussi facilement, je ne vois pas
@@ -3985,8 +4039,9 @@ function repererPresenceAmiante(texte) {
       var quantM = avant.match(/Quantification\s*:\s*([0-9][0-9,.]*\s*m2)/i);
       var zone = zoneM ? zoneM[1].replace(/\s+/g, ' ').trim() : '';
       var quant = quantM ? quantM[1].replace(/\s+/g, ' ').trim() : '';
-      var label = [zone, quant].filter(function (s) { return s; }).join(' — ');
-      if (!label) label = '(zone non precisee)';
+      var labelCore = [zone, quant].filter(function (s) { return s; }).join(' — ');
+      if (!labelCore) labelCore = '(zone non precisee)';
+      var label = zoneHint ? (zoneHint + ' : ' + labelCore) : labelCore;
       if (zones.indexOf(label) === -1) zones.push(label);
     } else {
       absenceTrouvee = true;
@@ -4001,18 +4056,18 @@ function repererPresenceAmiante(texte) {
 // avec cette proposition pre-remplie -- jamais ecrit directement dans
 // l'affaire (cf. ouvrirFaitsAmiante ci-dessous : la proposition ne
 // remplace un champ que si rien n'a encore ete valide pour cette affaire).
-async function ouvrirFaitsAmianteDepuisFichier(file) {
+async function ouvrirFaitsAmianteDepuisFichier(file, entryId) {
   var proposition = null;
   try {
     var texte = await extraireTexteFichier(file);
-    if (texte && texte.replace(/\s/g, '').length >= 30) proposition = repererPresenceAmiante(texte);
+    if (texte && texte.replace(/\s/g, '').length >= 30) proposition = repererPresenceAmiante(texte, extraireZoneDepuisNomDiag(file.name));
   } catch (err) {
     // Document scanne/illisible : on ouvre quand meme la fiche, vide --
     // Alain peut toujours la remplir a la main en lisant le rapport lui-meme.
   }
-  ouvrirFaitsAmiante(file.name, proposition);
+  ouvrirFaitsAmiante(file.name, proposition, entryId);
 }
-function ouvrirFaitsAmiante(fichierNom, proposition) {
+function ouvrirFaitsAmiante(fichierNom, proposition, entryId) {
   var affaire = currentAffaireObj();
   if (!affaire) { showToast('Ouvrez une affaire avant de saisir ces faits', 'error'); return; }
   var f = affaireFaits(affaire).amiante;
@@ -4021,18 +4076,20 @@ function ouvrirFaitsAmiante(fichierNom, proposition) {
     finSuggeree = icCalculerFinDesamiantage(affaire) || '';
     if (finSuggeree) f = Object.assign({}, f, { fin_desamiantage: finSuggeree });
   }
-  // La proposition reperee automatiquement dans le document (presence +
-  // localisation) ne s'applique que si rien n'a encore ete valide pour
-  // cette affaire (f.source vide) -- jamais pour ecraser une fiche deja
-  // enregistree par Alain.
-  var propUse = (proposition && !f.source) ? proposition : null;
-  var presenceAff = propUse ? propUse.presence : f.presence;
-  var localisationAff = (propUse && propUse.localisation) ? propUse.localisation : f.localisation;
+  // 30/11 (bug Chalonnes, "520 m2 au lieu de 280 m2") : une proposition
+  // reperee automatiquement s'AJOUTE desormais a ce qui est deja enregistre
+  // (meme principe que fusionnerPropositionCBT), au lieu de n'etre prise en
+  // compte que si rien n'avait encore ete valide -- indispensable des
+  // qu'une affaire a plusieurs rapports amiante (un par zone), chacun
+  // apportant une info complementaire que l'ancienne version ecrasait.
+  var presenceAff = f.presence || (proposition ? !!proposition.presence : false);
+  var localisationAff = proposition ? fusionnerLocalisationListe(f.localisation, proposition.localisation) : f.localisation;
+  var uneProposition = !!proposition && (presenceAff !== !!f.presence || localisationAff !== (f.localisation || ''));
   var html = '<p style="margin-bottom:10px;font-size:13px;color:var(--text-light);">'
     + (fichierNom ? 'Document depose : <strong>' + icEscAttr(fichierNom) + '</strong>. ' : '')
     + 'Ces faits alimentent automatiquement le PGC, la grille de la fiche IC (§7/§8) et les observations du CSPS. Laissez vide si non concerne.</p>'
-    + (propUse ? '<p style="margin-bottom:10px;font-size:13px;color:#B45309;"><strong>Repere automatiquement dans le rapport (a verifier, rien n\'est juge a votre place) :</strong> '
-        + (propUse.presence ? 'presence d\'amiante relevee' + (propUse.localisation ? ' — ' + icEscAttr(propUse.localisation) : '') : 'aucune presence d\'amiante relevee dans ce rapport')
+    + (uneProposition ? '<p style="margin-bottom:10px;font-size:13px;color:#B45309;"><strong>Repere automatiquement dans le document (a verifier, rien n\'est juge a votre place) :</strong> '
+        + (proposition.presence ? 'presence d\'amiante relevee' + (proposition.localisation ? ' — ' + icEscAttr(proposition.localisation) : '') : 'aucune presence d\'amiante relevee dans ce document')
         + '. Relisez et corrigez avant d\'enregistrer.</p>' : '')
     + '<div class="field" style="margin-bottom:10px;"><label style="display:flex;align-items:center;gap:8px;text-transform:none;font-size:14px;">'
     + '<input type="checkbox" id="faits-am-presence"' + (presenceAff ? ' checked' : '') + '> Amiante detectee</label></div>'
@@ -4049,11 +4106,14 @@ function ouvrirFaitsAmiante(fichierNom, proposition) {
     + (finSuggeree ? '<p style="font-size:12px;color:#B45309;margin-top:4px;">Date calculee automatiquement a partir de la date d\'intervention + duree prevue de l\'entreprise de demolition/desamiantage declaree dans les Intervenants. A verifier avant d\'enregistrer.</p>' : '')
     + '<p style="font-size:12px;color:var(--text-light);margin-top:4px;">Si rempli : sur la fiche IC d\'une entreprise dont la periode d\'intervention (§2) demarre apres cette date, la ligne « Amiante » du §7 et du §6 se decoche automatiquement avec une observation (l\'entreprise n\'est pas concernee par le desamiantage). Laissez vide pour desactiver ce controle.</p></div>';
   openDocModal('Faits amiante' + (f.source ? ' — source : ' + icEscAttr(f.source) : ''), html, 'Enregistrer', function () {
-    enregistrerFaitsAmiante(affaire, fichierNom);
+    enregistrerFaitsAmiante(affaire, fichierNom, entryId);
   });
 }
-function enregistrerFaitsAmiante(affaire, fichierNom) {
+function enregistrerFaitsAmiante(affaire, fichierNom, entryId) {
   var ff = affaireFaits(affaire);
+  var documentsLusAmiante = (ff.amiante && ff.amiante.documentsLus) ? ff.amiante.documentsLus.slice() : [];
+  var idsAAmiante = entryId ? (Array.isArray(entryId) ? entryId : [entryId]) : [];
+  idsAAmiante.forEach(function (id) { if (id && documentsLusAmiante.indexOf(id) === -1) documentsLusAmiante.push(id); });
   ff.amiante = {
     presence: document.getElementById('faits-am-presence').checked,
     localisation: document.getElementById('faits-am-loc').value.trim(),
@@ -4061,7 +4121,8 @@ function enregistrerFaitsAmiante(affaire, fichierNom) {
     bureau: document.getElementById('faits-am-bureau').value.trim(),
     ss4_obligatoire: document.getElementById('faits-am-ss4').checked,
     fin_desamiantage: document.getElementById('faits-am-fin').value.trim(),
-    source: (fichierNom ? fichierNom + ' — ' : '') + 'saisi le ' + new Date().toLocaleDateString('fr-FR')
+    source: (fichierNom ? fichierNom + ' — ' : '') + 'saisi le ' + new Date().toLocaleDateString('fr-FR'),
+    documentsLus: documentsLusAmiante
   };
   affaire.risques = affaire.risques || {};
   affaire.risques.amiante = ff.amiante.presence;
@@ -4086,7 +4147,7 @@ function enregistrerFaitsAmiante(affaire, fichierNom) {
 // n'avait donc jamais de fiche de faits, meme si le document etait bien au
 // dossier (cf. deposerPieceDossier).
 // ============================================================================
-function repererPresencePlomb(texte) {
+function repererPresencePlomb(texte, zoneHint) {
   // 30/11 (meme demande qu'amiante, Alain : "ca m'interesse" sur le seuil
   // reglementaire) : lecture deterministe (pdf.js, pas d'IA) des rapports
   // plomb (CREP / diagnostic avant travaux). Contrairement a l'amiante, ces
@@ -4128,7 +4189,7 @@ function repererPresencePlomb(texte) {
     avant = avant.replace(/^\s*[0-9]{1,3}\s*/, '');
     avant = avant.replace(/\s+/g, ' ').trim();
     var label = [room, avant].filter(function (s) { return s; }).join(' — ');
-    if (label && points.indexOf(label) === -1) points.push(label + ' (' + m[1] + ' mg/cm²)');
+    if (label && points.indexOf(label) === -1) points.push((zoneHint ? zoneHint + ' : ' : '') + label + ' (' + m[1] + ' mg/cm²)');
   }
   if (points.length) return { presence: true, localisation: points.slice(0, 8).join(' ; ') + (points.length > 8 ? '…' : '') };
   if (uneValeurTrouvee) return { presence: false, localisation: '' };
@@ -4180,12 +4241,12 @@ function extraireAdresseDepuisDiagPlomb(texte) {
   if (!rue && !commune) return '';
   return [rue, commune].filter(function (s) { return s; }).join(', ').replace(/\s*-\s*/g, '-');
 }
-async function ouvrirFaitsPlombDepuisFichier(file) {
+async function ouvrirFaitsPlombDepuisFichier(file, entryId) {
   var proposition = null;
   try {
     var texte = await extraireTexteFichier(file);
     if (texte && texte.replace(/\s/g, '').length >= 30) {
-      proposition = repererPresencePlomb(texte);
+      proposition = repererPresencePlomb(texte, extraireZoneDepuisNomDiag(file.name));
       var elAdr = document.getElementById('chantier-adresse');
       if (elAdr && !elAdr.value.trim()) {
         var adr = extraireAdresseDepuisDiagPlomb(texte);
@@ -4196,22 +4257,25 @@ async function ouvrirFaitsPlombDepuisFichier(file) {
     // Document scanne/illisible : on ouvre quand meme la fiche, vide --
     // Alain peut toujours la remplir a la main en lisant le rapport lui-meme.
   }
-  ouvrirFaitsPlomb(file.name, proposition);
+  ouvrirFaitsPlomb(file.name, proposition, entryId);
 }
-function ouvrirFaitsPlomb(fichierNom, proposition) {
+function ouvrirFaitsPlomb(fichierNom, proposition, entryId) {
   var affaire = currentAffaireObj();
   if (!affaire) { showToast('Ouvrez une affaire avant de saisir ces faits', 'error'); return; }
   var f = affaireFaits(affaire).plomb;
-  // La proposition reperee automatiquement (seuil 1,0 mg/cm2) ne s'applique
-  // que si rien n'a encore ete valide pour cette affaire (f.source vide).
-  var propUse = (proposition && !f.source) ? proposition : null;
-  var presenceAff = propUse ? propUse.presence : f.presence;
-  var localisationAff = (propUse && propUse.localisation) ? propUse.localisation : f.localisation;
+  // 30/11 (meme correction qu'amiante) : une proposition reperee
+  // automatiquement s'AJOUTE a ce qui est deja enregistre, au lieu de
+  // n'etre prise en compte que si rien n'avait encore ete valide --
+  // indispensable des qu'une affaire a plusieurs rapports plomb (un par
+  // zone).
+  var presenceAff = f.presence || (proposition ? !!proposition.presence : false);
+  var localisationAff = proposition ? fusionnerLocalisationListe(f.localisation, proposition.localisation) : f.localisation;
+  var uneProposition = !!proposition && (presenceAff !== !!f.presence || localisationAff !== (f.localisation || ''));
   var html = '<p style="margin-bottom:10px;font-size:13px;color:var(--text-light);">'
     + (fichierNom ? 'Document depose : <strong>' + icEscAttr(fichierNom) + '</strong>. ' : '')
     + 'Ces faits alimentent la grille de la fiche IC (§7) et les observations du CSPS. Laissez vide si non concerne.</p>'
-    + (propUse ? '<p style="margin-bottom:10px;font-size:13px;color:#B45309;"><strong>Repere automatiquement dans le rapport (seuil reglementaire 1,0 mg/cm², a verifier, rien n\'est juge a votre place) :</strong> '
-        + (propUse.presence ? 'presence de plomb relevee au-dessus du seuil' + (propUse.localisation ? ' — ' + icEscAttr(propUse.localisation) : '') : 'aucune mesure au-dessus du seuil dans ce rapport')
+    + (uneProposition ? '<p style="margin-bottom:10px;font-size:13px;color:#B45309;"><strong>Repere automatiquement dans le document (seuil reglementaire 1,0 mg/cm², a verifier, rien n\'est juge a votre place) :</strong> '
+        + (proposition.presence ? 'presence de plomb relevee au-dessus du seuil' + (proposition.localisation ? ' — ' + icEscAttr(proposition.localisation) : '') : 'aucune mesure au-dessus du seuil dans ce document')
         + '. Relisez et corrigez avant d\'enregistrer.</p>' : '')
     + '<div class="field" style="margin-bottom:10px;"><label style="display:flex;align-items:center;gap:8px;text-transform:none;font-size:14px;">'
     + '<input type="checkbox" id="faits-pb-presence"' + (presenceAff ? ' checked' : '') + '> Plomb detecte</label></div>'
@@ -4222,17 +4286,21 @@ function ouvrirFaitsPlomb(fichierNom, proposition) {
     + '<div class="field"><label>Bureau / operateur</label>'
     + '<input type="text" id="faits-pb-bureau" value="' + icEscAttr(f.bureau) + '" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:6px;"></div></div>';
   openDocModal('Faits plomb' + (f.source ? ' — source : ' + icEscAttr(f.source) : ''), html, 'Enregistrer', function () {
-    enregistrerFaitsPlomb(affaire, fichierNom);
+    enregistrerFaitsPlomb(affaire, fichierNom, entryId);
   });
 }
-function enregistrerFaitsPlomb(affaire, fichierNom) {
+function enregistrerFaitsPlomb(affaire, fichierNom, entryId) {
   var ff = affaireFaits(affaire);
+  var documentsLusPlomb = (ff.plomb && ff.plomb.documentsLus) ? ff.plomb.documentsLus.slice() : [];
+  var idsAPlomb = entryId ? (Array.isArray(entryId) ? entryId : [entryId]) : [];
+  idsAPlomb.forEach(function (id) { if (id && documentsLusPlomb.indexOf(id) === -1) documentsLusPlomb.push(id); });
   ff.plomb = {
     presence: document.getElementById('faits-pb-presence').checked,
     localisation: document.getElementById('faits-pb-loc').value.trim(),
     date_rapport: document.getElementById('faits-pb-date').value.trim(),
     bureau: document.getElementById('faits-pb-bureau').value.trim(),
-    source: (fichierNom ? fichierNom + ' — ' : '') + 'saisi le ' + new Date().toLocaleDateString('fr-FR')
+    source: (fichierNom ? fichierNom + ' — ' : '') + 'saisi le ' + new Date().toLocaleDateString('fr-FR'),
+    documentsLus: documentsLusPlomb
   };
   affaire.risques = affaire.risques || {};
   affaire.risques.plomb = ff.plomb.presence;
@@ -4896,11 +4964,51 @@ async function relireDocumentAmianteAuto(entry) {
     var blob = dataUrlVersBlob(donnee);
     var file = new File([blob], entry.fichierNom || 'document.pdf', { type: entry.fichierType || blob.type });
     var texte = await extraireTexteFichier(file);
-    if (texte && texte.replace(/\s/g, '').length >= 30) proposition = repererPresenceAmiante(texte);
+    if (texte && texte.replace(/\s/g, '').length >= 30) proposition = repererPresenceAmiante(texte, extraireZoneDepuisNomDiag(entry.fichierNom));
   } catch (err) {
     showToast('Lecture impossible (' + (entry && (entry.fichierNom || 'document')) + ') : fiche ouverte vide', 'error');
   }
-  ouvrirFaitsAmiante(entry && entry.fichierNom, proposition);
+  ouvrirFaitsAmiante(entry && entry.fichierNom, proposition, entry && entry.id);
+}
+// 30/11 (meme principe que relireTousDocumentsCBT/relireTousDocumentsPlans)
+// : relit en un seul clic TOUS les rapports amiante pas encore incorpores
+// (faits.amiante.documentsLus) et fusionne leurs propositions -- plus
+// d'ecrasement par le dernier document traite (bug Chalonnes).
+async function relireTousDocumentsAmiante() {
+  var affaire = currentAffaireObj();
+  if (!affaire) return;
+  var faits = affaireFaits(affaire);
+  var lus = faits.amiante.documentsLus || [];
+  var rjc = affaire.rjc || [];
+  var aLire = rjc.filter(function (e) { return e.docRef === 'DIAG' && /amiante/.test(normFichierClassement(e.fichierNom || e.objet || '')) && lus.indexOf(e.id) === -1; });
+  if (!aLire.length) { showToast('Tous les rapports amiante sont deja relus', 'info'); return; }
+  showToast('Relecture de ' + aLire.length + ' rapport(s) amiante en cours...', 'info');
+  var proposition = null;
+  var ids = [];
+  var nomsLus = [];
+  for (var i = 0; i < aLire.length; i++) {
+    var entry = aLire[i];
+    ids.push(entry.id);
+    if (!entry.fichierPath) continue;
+    try {
+      var donnee = await FichiersLocaux.lire(entry.fichierPath);
+      if (!donnee) continue;
+      var blob = dataUrlVersBlob(donnee);
+      var file = new File([blob], entry.fichierNom || 'document.pdf', { type: entry.fichierType || blob.type });
+      var texte = await extraireTexteFichier(file);
+      if (texte && texte.replace(/\s/g, '').length >= 30) {
+        var propDoc = repererPresenceAmiante(texte, extraireZoneDepuisNomDiag(entry.fichierNom));
+        if (propDoc) {
+          if (!proposition) proposition = { presence: false, localisation: '' };
+          proposition.presence = proposition.presence || propDoc.presence;
+          proposition.localisation = fusionnerLocalisationListe(proposition.localisation, propDoc.localisation);
+        }
+        nomsLus.push(entry.fichierNom);
+      }
+    } catch (err) { /* document illisible : ignore, reste dans la liste des non-lus */ }
+  }
+  var libelle = nomsLus.length ? (nomsLus.length + ' rapport(s) amiante relu(s) : ' + nomsLus.join(', ')) : (aLire.length + ' rapport(s) amiante');
+  ouvrirFaitsAmiante(libelle, proposition, ids);
 }
 async function relireDocumentPlombAuto(entry) {
   var proposition = null;
@@ -4912,7 +5020,7 @@ async function relireDocumentPlombAuto(entry) {
     var file = new File([blob], entry.fichierNom || 'document.pdf', { type: entry.fichierType || blob.type });
     var texte = await extraireTexteFichier(file);
     if (texte && texte.replace(/\s/g, '').length >= 30) {
-      proposition = repererPresencePlomb(texte);
+      proposition = repererPresencePlomb(texte, extraireZoneDepuisNomDiag(entry.fichierNom));
       var elAdr = document.getElementById('chantier-adresse');
       if (elAdr && !elAdr.value.trim()) {
         var adr = extraireAdresseDepuisDiagPlomb(texte);
@@ -4922,7 +5030,50 @@ async function relireDocumentPlombAuto(entry) {
   } catch (err) {
     showToast('Lecture impossible (' + (entry && (entry.fichierNom || 'document')) + ') : fiche ouverte vide', 'error');
   }
-  ouvrirFaitsPlomb(entry && entry.fichierNom, proposition);
+  ouvrirFaitsPlomb(entry && entry.fichierNom, proposition, entry && entry.id);
+}
+// 30/11 (meme principe que relireTousDocumentsAmiante ci-dessus, applique
+// au plomb).
+async function relireTousDocumentsPlomb() {
+  var affaire = currentAffaireObj();
+  if (!affaire) return;
+  var faits = affaireFaits(affaire);
+  var lus = faits.plomb.documentsLus || [];
+  var rjc = affaire.rjc || [];
+  var aLire = rjc.filter(function (e) { return e.docRef === 'DIAG' && /plomb|crep/.test(normFichierClassement(e.fichierNom || e.objet || '')) && lus.indexOf(e.id) === -1; });
+  if (!aLire.length) { showToast('Tous les rapports plomb sont deja relus', 'info'); return; }
+  showToast('Relecture de ' + aLire.length + ' rapport(s) plomb en cours...', 'info');
+  var proposition = null;
+  var ids = [];
+  var nomsLus = [];
+  for (var i = 0; i < aLire.length; i++) {
+    var entry = aLire[i];
+    ids.push(entry.id);
+    if (!entry.fichierPath) continue;
+    try {
+      var donnee = await FichiersLocaux.lire(entry.fichierPath);
+      if (!donnee) continue;
+      var blob = dataUrlVersBlob(donnee);
+      var file = new File([blob], entry.fichierNom || 'document.pdf', { type: entry.fichierType || blob.type });
+      var texte = await extraireTexteFichier(file);
+      if (texte && texte.replace(/\s/g, '').length >= 30) {
+        var propDocP = repererPresencePlomb(texte, extraireZoneDepuisNomDiag(entry.fichierNom));
+        if (propDocP) {
+          if (!proposition) proposition = { presence: false, localisation: '' };
+          proposition.presence = proposition.presence || propDocP.presence;
+          proposition.localisation = fusionnerLocalisationListe(proposition.localisation, propDocP.localisation);
+        }
+        var elAdr2 = document.getElementById('chantier-adresse');
+        if (elAdr2 && !elAdr2.value.trim()) {
+          var adr2 = extraireAdresseDepuisDiagPlomb(texte);
+          if (adr2) { elAdr2.value = adr2; showToast('Adresse du chantier repérée dans ' + entry.fichierNom + ' — à vérifier.', 'success'); }
+        }
+        nomsLus.push(entry.fichierNom);
+      }
+    } catch (err) { /* document illisible : ignore, reste dans la liste des non-lus */ }
+  }
+  var libelle = nomsLus.length ? (nomsLus.length + ' rapport(s) plomb relu(s) : ' + nomsLus.join(', ')) : (aLire.length + ' rapport(s) plomb');
+  ouvrirFaitsPlomb(libelle, proposition, ids);
 }
 async function relireContratAuto(entry) {
   if (!entry || !entry.fichierPath) { showToast('Fichier introuvable sur cet appareil (sync partielle ?)', 'error'); return; }
@@ -5870,8 +6021,8 @@ async function deposerPieceDossier(affaire, file, type, bulk) {
         var nomDiagNorm = normFichierClassement(file.name);
         // "crep" = Constat de Risque d'Exposition au Plomb -- autre nom
         // courant d'un diagnostic plomb avant travaux.
-        if (/plomb|crep/.test(nomDiagNorm)) ouvrirFaitsPlombDepuisFichier(file);
-        else ouvrirFaitsAmianteDepuisFichier(file);
+        if (/plomb|crep/.test(nomDiagNorm)) ouvrirFaitsPlombDepuisFichier(file, created && created.id);
+        else ouvrirFaitsAmianteDepuisFichier(file, created && created.id);
       }
       else if (type === 'CONTRAINTES') ouvrirFaitsContraintes(file.name);
       else if (type === 'PLAN') ouvrirFaitsPlanningDepuisFichier(file, created);
