@@ -3717,6 +3717,27 @@ function relireChantier() {
     var crDejaSaisi = (faits.reunions || []).some(function (r) { return r.source && crFichier && r.source.indexOf(crFichier) === 0; });
     if (!crDejaSaisi) manques.push({ label: 'CR de r\u00e9union', fichier: crFichier, fn: ouvrirFaitsCR });
   }
+  // 30/11 (demande d'Alain, suite du meme fil : "je n'ai pas vu dans
+  // relire le chantier les diagnostiques") : l'adresse (DIAG plomb) et la
+  // nature des travaux (CBT) sont des champs CHANTIER directement
+  // remplis au depot (cf. ouvrirFaitsPlombDepuisFichier /
+  // ouvrirFaitsCBTDepuisFichier), pas des fiches de faits comme CBT/
+  // dechets -- donc pas suivis par documentsLus. Sur un chantier dont les
+  // CBT/DIAG etaient deja deposes AVANT ces automatismes (comme
+  // Chalonnes), ni "Relire le chantier" ni le depot initial ne les
+  // reproposent jamais : on ajoute ici une verification independante,
+  // seulement quand le champ est encore vide.
+  (function () {
+    var elNat = document.getElementById('chantier-nature');
+    var premierCBT = rjc.filter(function (e) { return e.docRef === 'CBT' || e.docRef === 'PGC'; })[0];
+    if (elNat && !elNat.value.trim() && premierCBT) {
+      manques.push({ label: 'Nature des travaux (repérage CBT)', fichier: premierCBT.fichierNom || premierCBT.objet, fn: function () { relireNatureDepuisCBTAuto(premierCBT); } });
+    }
+    var elAdr = document.getElementById('chantier-adresse');
+    if (elAdr && !elAdr.value.trim() && diagPlomb) {
+      manques.push({ label: 'Adresse du chantier (repérage diag plomb)', fichier: diagPlomb.fichierNom || diagPlomb.objet, fn: function () { relireAdresseDepuisDiagPlombAuto(diagPlomb); } });
+    }
+  })();
   // CBT/PGC (05/11, refondu le 20/11 -- demande d'Alain, "mise a jour
   // constante et reelle") : AVANT, seul l'indicateur global faits.cbt.source
   // etait verifie -- un deuxieme CBT depose plus tard (ex : lot Cloture,
@@ -4889,6 +4910,38 @@ async function relireDocumentPlombAuto(entry) {
     showToast('Lecture impossible (' + (entry && (entry.fichierNom || 'document')) + ') : fiche ouverte vide', 'error');
   }
   ouvrirFaitsPlomb(entry && entry.fichierNom, proposition);
+}
+async function relireNatureDepuisCBTAuto(entry) {
+  if (!entry || !entry.fichierPath) { showToast('Fichier introuvable sur cet appareil (sync partielle ?)', 'error'); return; }
+  try {
+    var donnee = await FichiersLocaux.lire(entry.fichierPath);
+    if (!donnee) throw new Error('fichier absent');
+    var blob = dataUrlVersBlob(donnee);
+    var file = new File([blob], entry.fichierNom || 'document.pdf', { type: entry.fichierType || blob.type });
+    var texte = await extraireTexteFichier(file);
+    var elNat = document.getElementById('chantier-nature');
+    var nat = (texte && texte.replace(/\s/g, '').length >= 30) ? extraireNatureDepuisCBT(texte) : '';
+    if (elNat && nat && !elNat.value.trim()) { elNat.value = nat; showToast('Nature des travaux repérée dans ' + file.name + ' — à vérifier.', 'success'); }
+    else showToast('Rien de repéré dans ' + file.name + ' pour la nature des travaux.', 'error');
+  } catch (err) {
+    showToast('Lecture impossible (' + entry.fichierNom + ')', 'error');
+  }
+}
+async function relireAdresseDepuisDiagPlombAuto(entry) {
+  if (!entry || !entry.fichierPath) { showToast('Fichier introuvable sur cet appareil (sync partielle ?)', 'error'); return; }
+  try {
+    var donnee = await FichiersLocaux.lire(entry.fichierPath);
+    if (!donnee) throw new Error('fichier absent');
+    var blob = dataUrlVersBlob(donnee);
+    var file = new File([blob], entry.fichierNom || 'document.pdf', { type: entry.fichierType || blob.type });
+    var texte = await extraireTexteFichier(file);
+    var elAdr = document.getElementById('chantier-adresse');
+    var adr = (texte && texte.replace(/\s/g, '').length >= 30) ? extraireAdresseDepuisDiagPlomb(texte) : '';
+    if (elAdr && adr && !elAdr.value.trim()) { elAdr.value = adr; showToast('Adresse du chantier repérée dans ' + file.name + ' — à vérifier.', 'success'); }
+    else showToast('Rien de repéré dans ' + file.name + ' pour l\'adresse.', 'error');
+  } catch (err) {
+    showToast('Lecture impossible (' + entry.fichierNom + ')', 'error');
+  }
 }
 async function relireDocumentCBTAuto(entry) {
   if (!entry || !entry.fichierPath) { showToast('Fichier introuvable sur cet appareil (sync partielle ?)', 'error'); return; }
