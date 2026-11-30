@@ -3924,7 +3924,61 @@ function icCalculerFinDesamiantage(affaire) {
   if (!fin) return null;
   return formatDateFR(fin.toISOString().split('T')[0]);
 }
-function ouvrirFaitsAmiante(fichierNom) {
+function repererPresenceAmiante(texte) {
+  // 30/11 (demande d'Alain, suite a son screenshot du rapport amiante
+  // Chalonnes montrant "Identifiant / Zone / Quantification / Resultat :
+  // Presence d'amiante" -- "si je l'ai lu aussi facilement, je ne vois pas
+  // pourquoi CSPS17 ne pourrait pas le lire") : lecture deterministe
+  // (pdf.js, pas d'IA) des rapports de diagnostic amiante avant travaux.
+  // Le motif "Resultat : Presence|Absence d'amiante" se repete une fois par
+  // sondage/materiau controle -- on recense chaque zone/quantification
+  // associee a une occurrence "Presence" (dedoublonnee), jamais ecrit tel
+  // quel dans l'affaire : seulement une proposition pre-remplie dans la
+  // fiche de faits, relue et validee par Alain avant enregistrement (meme
+  // principe que repererClauseCBT). Verifie contre le texte REEL produit
+  // par extraireTexteFichier (pdf.js, jointure plate par page), pas contre
+  // un texte extrait autrement -- les documents reels Chalonnes confirment
+  // que le motif survit a cette extraction plate.
+  var texteNorm = (texte || '').replace(/\s+/g, ' ');
+  var reResultat = /R[ée]sultat\s*:\s*(Pr[ée]sence|Absence)\s*d['’]amiante/gi;
+  var zones = [];
+  var absenceTrouvee = false;
+  var m;
+  while ((m = reResultat.exec(texteNorm))) {
+    if (/^Pr[ée]sence$/i.test(m[1])) {
+      var avant = texteNorm.slice(Math.max(0, m.index - 250), m.index);
+      var zoneM = avant.match(/Zone\s*:\s*([^:]{1,40}?)\s*(?:Quantification|$)/i);
+      var quantM = avant.match(/Quantification\s*:\s*([0-9][0-9,.]*\s*m2)/i);
+      var zone = zoneM ? zoneM[1].replace(/\s+/g, ' ').trim() : '';
+      var quant = quantM ? quantM[1].replace(/\s+/g, ' ').trim() : '';
+      var label = [zone, quant].filter(function (s) { return s; }).join(' — ');
+      if (!label) label = '(zone non precisee)';
+      if (zones.indexOf(label) === -1) zones.push(label);
+    } else {
+      absenceTrouvee = true;
+    }
+  }
+  if (zones.length) return { presence: true, localisation: zones.join(' ; ') };
+  if (absenceTrouvee) return { presence: false, localisation: '' };
+  return null;
+}
+// Appelee au depot d'un DIAG amiante : lit le PDF (pdf.js, cote client, pas
+// d'IA), repere presence/absence et la zone, et ouvre la fiche de faits
+// avec cette proposition pre-remplie -- jamais ecrit directement dans
+// l'affaire (cf. ouvrirFaitsAmiante ci-dessous : la proposition ne
+// remplace un champ que si rien n'a encore ete valide pour cette affaire).
+async function ouvrirFaitsAmianteDepuisFichier(file) {
+  var proposition = null;
+  try {
+    var texte = await extraireTexteFichier(file);
+    if (texte && texte.replace(/\s/g, '').length >= 30) proposition = repererPresenceAmiante(texte);
+  } catch (err) {
+    // Document scanne/illisible : on ouvre quand meme la fiche, vide --
+    // Alain peut toujours la remplir a la main en lisant le rapport lui-meme.
+  }
+  ouvrirFaitsAmiante(file.name, proposition);
+}
+function ouvrirFaitsAmiante(fichierNom, proposition) {
   var affaire = currentAffaireObj();
   if (!affaire) { showToast('Ouvrez une affaire avant de saisir ces faits', 'error'); return; }
   var f = affaireFaits(affaire).amiante;
@@ -3933,13 +3987,23 @@ function ouvrirFaitsAmiante(fichierNom) {
     finSuggeree = icCalculerFinDesamiantage(affaire) || '';
     if (finSuggeree) f = Object.assign({}, f, { fin_desamiantage: finSuggeree });
   }
+  // La proposition reperee automatiquement dans le document (presence +
+  // localisation) ne s'applique que si rien n'a encore ete valide pour
+  // cette affaire (f.source vide) -- jamais pour ecraser une fiche deja
+  // enregistree par Alain.
+  var propUse = (proposition && !f.source) ? proposition : null;
+  var presenceAff = propUse ? propUse.presence : f.presence;
+  var localisationAff = (propUse && propUse.localisation) ? propUse.localisation : f.localisation;
   var html = '<p style="margin-bottom:10px;font-size:13px;color:var(--text-light);">'
     + (fichierNom ? 'Document depose : <strong>' + icEscAttr(fichierNom) + '</strong>. ' : '')
     + 'Ces faits alimentent automatiquement le PGC, la grille de la fiche IC (§7/§8) et les observations du CSPS. Laissez vide si non concerne.</p>'
+    + (propUse ? '<p style="margin-bottom:10px;font-size:13px;color:#B45309;"><strong>Repere automatiquement dans le rapport (a verifier, rien n\'est juge a votre place) :</strong> '
+        + (propUse.presence ? 'presence d\'amiante relevee' + (propUse.localisation ? ' — ' + icEscAttr(propUse.localisation) : '') : 'aucune presence d\'amiante relevee dans ce rapport')
+        + '. Relisez et corrigez avant d\'enregistrer.</p>' : '')
     + '<div class="field" style="margin-bottom:10px;"><label style="display:flex;align-items:center;gap:8px;text-transform:none;font-size:14px;">'
-    + '<input type="checkbox" id="faits-am-presence"' + (f.presence ? ' checked' : '') + '> Amiante detectee</label></div>'
+    + '<input type="checkbox" id="faits-am-presence"' + (presenceAff ? ' checked' : '') + '> Amiante detectee</label></div>'
     + '<div class="field" style="margin-bottom:10px;"><label>Localisation</label>'
-    + '<input type="text" id="faits-am-loc" value="' + icEscAttr(f.localisation) + '" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:6px;" placeholder="Ex: sous-section 3, faux-plafonds"></div>'
+    + '<input type="text" id="faits-am-loc" value="' + icEscAttr(localisationAff) + '" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:6px;" placeholder="Ex: sous-section 3, faux-plafonds"></div>'
     + '<div class="form-row"><div class="field"><label>Date du RAAT</label>'
     + '<input type="text" id="faits-am-date" value="' + icEscAttr(f.raat_date) + '" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:6px;" placeholder="JJ/MM/AAAA"></div>'
     + '<div class="field"><label>Bureau / operateur</label>'
@@ -5530,7 +5594,7 @@ async function deposerPieceDossier(affaire, file, type, bulk) {
         // "crep" = Constat de Risque d'Exposition au Plomb -- autre nom
         // courant d'un diagnostic plomb avant travaux.
         if (/plomb|crep/.test(nomDiagNorm)) ouvrirFaitsPlomb(file.name);
-        else ouvrirFaitsAmiante(file.name);
+        else ouvrirFaitsAmianteDepuisFichier(file);
       }
       else if (type === 'CONTRAINTES') ouvrirFaitsContraintes(file.name);
       else if (type === 'PLAN') ouvrirFaitsPlanningDepuisFichier(file, created);
