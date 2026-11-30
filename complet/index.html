@@ -4106,11 +4106,58 @@ function repererPresencePlomb(texte) {
 // ecrit directement dans l'affaire (cf. ouvrirFaitsPlomb ci-dessous : la
 // proposition ne remplace un champ que si rien n'a encore ete valide pour
 // cette affaire).
+function captureApresLabelStrict(texte, labelDebut, labelsFin, maxLen) {
+  // Variante stricte de captureEntre (cf. importerContratDepuisFichier) :
+  // exige le ":" immediatement apres le label, sans mot intercale -- sinon
+  // "Adresse :" matche a tort le titre de section "Adresse du bien
+  // immobilier" qui precede le vrai champ dans les rapports diag plomb
+  // (bug trouve en validant cet automatisme le 30/11, avant tout ecrit
+  // dans l'affaire).
+  function reSouple(label) {
+    return label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+').replace(/-/g, '\\s*-\\s*');
+  }
+  var reDebut = new RegExp(reSouple(labelDebut) + '\\s*:\\s*\\.*\\s*', 'i');
+  var mDebut = texte.match(reDebut);
+  if (!mDebut) return '';
+  var start = mDebut.index + mDebut[0].length;
+  var rest = texte.slice(start, start + (maxLen || 300));
+  var endIdx = rest.length;
+  for (var i = 0; i < labelsFin.length; i++) {
+    var reFin = new RegExp(reSouple(labelsFin[i]), 'i');
+    var mFin = rest.match(reFin);
+    if (mFin && mFin.index < endIdx) endIdx = mFin.index;
+  }
+  return rest.slice(0, endIdx).replace(/\.+/g, ' ').replace(/\s+/g, ' ').replace(/[\s\-–,]+$/, '').trim();
+}
+// 30/11 (demande d'Alain, suite du meme fil que l'amiante/le plomb :
+// "je veux que tout se remplisse automatiquement") : l'adresse du
+// batiment diagnostique est ecrite en clair dans le rapport plomb (D1),
+// section "Adresse du bien immobilier" -- jamais dans le rapport amiante
+// (D2), qui ne donne que l'adresse du DONNEUR D'ORDRE en premiere
+// position (c'est exactement le bug trouve dans Harmo le meme jour : y
+// lire l'adresse aurait repris a tort celle de TRIALISSIMMO). Cette
+// lecture reste donc volontairement limitee au rapport plomb. Remplit
+// directement le champ Chantier (pas une fiche de faits du terrain, deja
+// a l'ecran -- meme principe que importerContratDepuisFichier), et
+// seulement s'il est actuellement vide, jamais ecrase.
+function extraireAdresseDepuisDiagPlomb(texte) {
+  var rue = captureApresLabelStrict(texte, 'Adresse', ['Commune'], 150);
+  var commune = captureApresLabelStrict(texte, 'Commune', ['Année de construction', 'Annee de construction'], 150);
+  if (!rue && !commune) return '';
+  return [rue, commune].filter(function (s) { return s; }).join(', ').replace(/\s*-\s*/g, '-');
+}
 async function ouvrirFaitsPlombDepuisFichier(file) {
   var proposition = null;
   try {
     var texte = await extraireTexteFichier(file);
-    if (texte && texte.replace(/\s/g, '').length >= 30) proposition = repererPresencePlomb(texte);
+    if (texte && texte.replace(/\s/g, '').length >= 30) {
+      proposition = repererPresencePlomb(texte);
+      var elAdr = document.getElementById('chantier-adresse');
+      if (elAdr && !elAdr.value.trim()) {
+        var adr = extraireAdresseDepuisDiagPlomb(texte);
+        if (adr) { elAdr.value = adr; showToast('Adresse du chantier repérée dans ' + file.name + ' — à vérifier.', 'success'); }
+      }
+    }
   } catch (err) {
     // Document scanne/illisible : on ouvre quand meme la fiche, vide --
     // Alain peut toujours la remplir a la main en lisant le rapport lui-meme.
@@ -4605,6 +4652,33 @@ async function extraireEtStockerPointsCBTParLot(file, entryId) {
   });
   persistAffaires();
 }
+// 30/11 (meme demande qu'adresse/amiante/plomb) : la nature des travaux
+// est ecrite en toutes lettres dans l'entete de CHAQUE CBT, entre la
+// ligne "SITE : ... [commune]" et le titre "CAHIER DES BESOINS
+// TECHNIQUES" (ex : "DEMOLITION, CONSTRUCTION ET REAMENAGEMENT D'UN
+// NEGOCE EN MATERIAUX DE CONSTRUCTION"). On isole ce passage du nom du
+// site/de la commune qui le precede en cherchant le premier mot-cle de
+// debut de nature de travaux connu (DEMOLITION/CONSTRUCTION/CREATION/...)
+// -- verifie sur les 14 CBT reels de l'affaire Chalonnes (13 concordent,
+// 1 CBT isole -- miroiterie -- porte une formulation differente, probable
+// trame non mise a jour : risque connu et accepte, le champ reste
+// modifiable a la main comme tout champ Chantier). Remplit directement le
+// champ Chantier, seulement s'il est actuellement vide, jamais ecrase.
+var MOTS_NATURE_TRAVAUX_DEBUT = ['DEMOLITION', 'DÉMOLITION', 'CONSTRUCTION', 'CREATION', 'CRÉATION',
+  'REHABILITATION', 'RÉHABILITATION', 'EXTENSION', 'RENOVATION', 'RÉNOVATION', 'AMENAGEMENT',
+  'AMÉNAGEMENT', 'REAMENAGEMENT', 'RÉAMÉNAGEMENT', 'TRANSFORMATION', 'RESTRUCTURATION', 'EDIFICATION', 'ÉDIFICATION'];
+function extraireNatureDepuisCBT(texte) {
+  var bloc = captureEntre(texte, 'SITE', ['CAHIER DES BESOINS'], 400);
+  if (!bloc) return '';
+  var posMin = -1;
+  MOTS_NATURE_TRAVAUX_DEBUT.forEach(function (mot) {
+    var p = bloc.toUpperCase().indexOf(mot);
+    if (p !== -1 && (posMin === -1 || p < posMin)) posMin = p;
+  });
+  if (posMin === -1) return '';
+  var nature = bloc.slice(posMin).trim();
+  return nature.length >= 8 ? nature : '';
+}
 async function ouvrirFaitsCBTDepuisFichier(file, entryId) {
   var affaire = currentAffaireObj();
   if (!affaire) { showToast('Ouvrez une affaire avant de deposer un CBT', 'error'); return; }
@@ -4618,6 +4692,11 @@ async function ouvrirFaitsCBTDepuisFichier(file, entryId) {
       propositions.energie = repererClauseCBT(texte, CBT_ENERGIE_MOTS);
       propositions.stockages = repererClauseCBT(texte, CBT_STOCKAGE_SITE_MOTS);
       propositions.cloture = repererClauseCBT(texte, CBT_CLOTURE_MOTS);
+      var elNat = document.getElementById('chantier-nature');
+      if (elNat && !elNat.value.trim()) {
+        var nat = extraireNatureDepuisCBT(texte);
+        if (nat) { elNat.value = nat; showToast('Nature des travaux repérée dans ' + file.name + ' — à vérifier.', 'success'); }
+      }
     }
   } catch (err) {
     // Document scanne/illisible : on ouvre quand meme la fiche, vide --
