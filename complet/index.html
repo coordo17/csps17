@@ -9024,15 +9024,20 @@ function genererPGCNatif(ref){
 
     body += wH('1. Renseignements administratifs');
     if(c.nom) body += wFL('Opération', c.nom);
+    if(c.nature) body += wFL('Nature des travaux', c.nature);
     if(c.adresse) body += wFL('Adresse du chantier', c.adresse);
     if(data.moa && data.moa.nom) body += wFL('Maître d\'ouvrage', data.moa.nom + (data.moa.adresse ? ' — '+data.moa.adresse : ''));
     if(data.moe && data.moe.nom) body += wFL('Maîtrise d\'œuvre', data.moe.nom + (data.moe.adresse ? ' — '+data.moe.adresse : ''));
     if(data.cspsc && data.cspsc.nom) body += wFL('Coordonnateur SPS — Conception', data.cspsc.nom);
     if(data.cspsr && data.cspsr.nom) body += wFL('Coordonnateur SPS — Réalisation', data.cspsr.nom);
     body += wFL('Catégorie de l\'opération', data.cat ? ('Catégorie '+data.cat) : 'à définir');
+    if(c.marche) body += wFL('Type de marché', c.marche);
     if(c.debut) body += wFL('Début prévisionnel des travaux', formatDateFR(c.debut));
     if(c.fin) body += wFL('Fin prévisionnelle des travaux', formatDateFR(c.fin));
     if(c.duree) body += wFL('Durée prévisionnelle', c.duree);
+    if(c.montant) body += wFL('Montant estimé des travaux (HT)', c.montant);
+    if(c.dp) body += wFL('N° Déclaration Préalable', c.dp);
+    if(c.pc) body += wFL('N° Permis de Construire', c.pc);
     if(c.hj) body += wFL('Effectif prévisionnel (hommes-jours)', c.hj);
 
     var lignesEnt = (data.entreprises||[]).filter(function(e){ return e.nom; }).map(function(e){
