@@ -9173,6 +9173,34 @@ function genererPGCNatif(ref){
       pl.observations.forEach(function(o){ if (o) body += wLi(o); });
     }
 
+    // Plan d'Installation de Chantier (PIC) -- [30/11, demande d'Alain,
+    // conformite au PGC de Fred St-Mars] texte reglementaire fixe, toujours
+    // rendu comme la VRD prealable plus haut, independant des donnees
+    // saisies. Checklist a->o reprise quasi mot pour mot du PGC de Fred,
+    // generique (pas de numero de lot specifique, contrairement a l'original
+    // qui nommait "lot 03 - Gros Oeuvre"/"lot 01 - VRD" pour ce chantier-la).
+    if (sectionsVides) { body += wH('2. Organisation générale, diagnostics et contraintes'); sectionsVides = false; }
+    body += wP('Plan d\'Installation de Chantier (PIC)', {b:true,sz:20,spacing:60});
+    body += wP('Avant le début des travaux, l\'entreprise ou le lot désigné par le maître d\'ouvrage remet, pour approbation par le coordonnateur SPS et la maîtrise d\'œuvre, le Plan d\'Installation de Chantier (PIC) ainsi que le planning de montage et de démontage des installations communes.', {sz:18, spacing:80, color:'475569'});
+    body += wP('Le PIC doit obligatoirement faire figurer :', {sz:18, spacing:40, color:'475569'});
+    [
+      'a) Emplacement des bureaux de chantier',
+      'b) Centrales à béton, ateliers de ferraillage, coffrage et préfabrication',
+      'c) Voies de grues, surfaces desservies, périodes de travail et transfert',
+      'd) Emplacement des monte-matériaux',
+      'e) Zones et baraquements de stockage des matériels et matériaux',
+      'f) Postes de transformation, surpresseurs et réservoirs d\'eau',
+      'g) Schémas des branchements provisoires eau/électricité',
+      'h) Postes de gardiennage',
+      'i) Cantonnement et installations de base vie obligatoires',
+      'j) Voiries provisoires, voies piétonnes et sens de circulation',
+      'k) Tracé, accès et type de clôtures de chantier',
+      'l) Points lumineux pour éclairage provisoire et accès',
+      'm) Emplacement des postes provisoires de lutte contre l\'incendie',
+      'n) Parkings provisoires pour le chantier et visiteurs',
+      'o) Zones de dépôt provisoire des terres/déblais et zones interdites'
+    ].forEach(function(l){ body += wLi(l); });
+
     // 2.5 Phasage et co-activite (planning, cf. ouvrirFaitsPlanning) --
     // les alertes critiques du planning sont distinguees car elles
     // appellent des mesures de prevention specifiques.
