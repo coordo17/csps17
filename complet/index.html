@@ -1151,6 +1151,7 @@
           <button type="button" class="btn btn-outline btn-sm" style="margin-left:4px;" onclick="ouvrirFaitsContraintes()">Réseaux / contraintes du site</button>
           <button type="button" class="btn btn-outline btn-sm" style="margin-left:4px;" onclick="ouvrirMesuresCoordination()">Mesures de coordination (travaux spécifiques)</button>
           <button type="button" class="btn btn-outline btn-sm" style="margin-left:4px;" onclick="ouvrirFaitsPlanning()">Planning / co-activités</button>
+          <button type="button" class="btn btn-outline btn-sm" style="margin-left:4px;" onclick="ouvrirPeriodesPlanning()">Phasage par période</button>
           <button type="button" class="btn btn-outline btn-sm" style="margin-left:4px;" onclick="ouvrirFaitsCR()">CR de réunion</button>
           <button type="button" class="btn btn-outline btn-sm" style="margin-left:4px;" onclick="ouvrirFaitsCBT()">Déchets / Base vie / Exploitation (CBT)</button>
           <button type="button" class="btn btn-outline btn-sm" style="margin-left:4px;" onclick="ouvrirFaitsPlans()">Accès / Clôture (Plans)</button>
@@ -5838,6 +5839,7 @@ async function extraireEtStockerPlanningPhasage(file, rjcEntry) {
     var existe = f.planningCoactivites.some(function (x) { return x.a === c.a && x.b === c.b && x.debut === c.debut.toISOString(); });
     if (!existe) f.planningCoactivites.push({ a: c.a, b: c.b, debut: c.debut.toISOString(), fin: c.fin.toISOString(), source: file.name, rjcId: rjcId });
   });
+  recalculerPeriodesPlanning(affaire);
   persistAffaires();
 }
 async function ouvrirFaitsPlanningDepuisFichier(file, created) {
@@ -5903,8 +5905,60 @@ function enregistrerFaitsPlanning(affaire, fichierNom, anciensPlannings) {
     var cb = document.getElementById('faits-plan-exclure-' + e.id);
     if (cb) e.exclurePlanning = cb.checked;
   });
+  recalculerPeriodesPlanning(affaire);
   persistAffaires();
   showToast('Planning / co-activites enregistres', 'success');
+}
+
+// 30/11 (demande d'Alain, sur le modele d'un tableau Periode / Intervenants
+// simultanes vu chez Harmo -- "prend ce modele, tout simplement") : fiche
+// de relecture des PERIODES de phasage (cf. calculerPeriodesPlanning),
+// meme principe que ouvrirMesuresCoordination -- la liste des intervenants
+// par periode est calculee automatiquement (jamais inventee), seule la
+// "mesure cle" est redigee par Alain, ligne par ligne, et conservee d'un
+// recalcul a l'autre (cle stable, cf. recalculerPeriodesPlanning).
+function _libellePeriodePourAffichage(p) {
+  var deb = formatDateFR(String(p.debut).slice(0, 10));
+  var fin = formatDateFR(String(p.fin).slice(0, 10));
+  var lots = p.lots || [];
+  var txt = lots.length <= 1 ? (lots[0] || '') + ' seul'
+    : lots.length === 2 ? lots[0] + ' et ' + lots[1]
+    : lots.slice(0, -1).join(', ') + ' et ' + lots[lots.length - 1];
+  return { periode: deb + ' \u2192 ' + fin, intervenants: txt };
+}
+function ouvrirPeriodesPlanning() {
+  var affaire = currentAffaireObj();
+  if (!affaire) { showToast('Ouvrez une affaire avant de saisir ces faits', 'error'); return; }
+  recalculerPeriodesPlanning(affaire);
+  persistAffaires();
+  var f = affaireFaits(affaire);
+  var periodes = f.planningPeriodes || [];
+  var html = '<p style="margin-bottom:10px;font-size:13px;color:var(--text-light);">'
+    + 'Periodes et intervenants simultanes calcules automatiquement a partir du planning depose (aucune IA, aucune invention) : une periode par intervalle ou l\'ensemble des lots en cours ne change pas. Redigez vous-meme, pour chaque periode, la mesure cle a retenir (facultatif) -- alimente le PGC (phasage / co-activite), a la place du detail par tache.</p>';
+  if (!periodes.length) {
+    html += '<p style="font-size:13px;color:var(--text-light);">Aucune periode calculable pour l\'instant (deposez d\'abord un planning de phasage, PDF ou .mpp).</p>';
+  } else {
+    periodes.forEach(function (p, i) {
+      var aff = _libellePeriodePourAffichage(p);
+      html += '<div style="border:1px solid var(--border);border-radius:6px;padding:10px;margin-bottom:8px;">'
+        + '<div style="font-weight:700;color:var(--blue-dark);margin-bottom:2px;">' + icEscAttr(aff.periode) + '</div>'
+        + '<div style="font-size:12.5px;color:var(--text-light);margin-bottom:6px;">' + icEscAttr(aff.intervenants) + '</div>'
+        + '<textarea id="pp-mesure-' + i + '" rows="2" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:6px;font-family:inherit;" placeholder="Mesure cle retenue pour cette periode (facultatif)">' + icEscAttr(p.mesure || '') + '</textarea>'
+        + '</div>';
+    });
+  }
+  openDocModal('Phasage par periode', html, 'Enregistrer', function () {
+    enregistrerPeriodesPlanning(affaire);
+  });
+}
+function enregistrerPeriodesPlanning(affaire) {
+  var f = affaireFaits(affaire);
+  (f.planningPeriodes || []).forEach(function (p, i) {
+    var ta = document.getElementById('pp-mesure-' + i);
+    if (ta) p.mesure = ta.value.trim();
+  });
+  persistAffaires();
+  showToast('Phasage par periode enregistre', 'success');
 }
 
 // ============================================================================
@@ -6751,7 +6805,14 @@ function faitsVierges() {
     // calcul deterministe des chevauchements de dates entre lots (cf.
     // parserPlanningPhasage), jamais invente. Memes garde-fous que cbtPoints :
     // proposees en fiche IC (section D), jamais injectees directement.
-    planningLots: [], planningCoactivites: []
+    planningLots: [], planningCoactivites: [],
+    // Periodes de phasage (30/11, demande d'Alain : "prend ce modele" en
+    // montrant un tableau Periode / Intervenants simultanes & mesures cles)
+    // -- calcul deterministe par balayage des lots actifs (cf.
+    // calculerPeriodesPlanning), jamais invente. Seule la colonne "mesure"
+    // est redigee par Alain (cf. ouvrirPeriodesPlanning) ; elle est
+    // conservee d'un recalcul a l'autre via la cle stable de la periode.
+    planningPeriodes: []
   };
 }
 function faitsMigrer(affaire) {
@@ -6834,6 +6895,7 @@ function affaireFaits(affaire) {
   if (!affaire.faits.cbtInterfaces) affaire.faits.cbtInterfaces = [];
   if (!affaire.faits.planningLots) affaire.faits.planningLots = [];
   if (!affaire.faits.planningCoactivites) affaire.faits.planningCoactivites = [];
+  if (!affaire.faits.planningPeriodes) affaire.faits.planningPeriodes = [];
   return affaire.faits;
 }
 // 27/11 (demande d'Alain) : un chantier peut accumuler plusieurs versions
@@ -6856,6 +6918,77 @@ function planningFaitsActifs(affaire) {
     lots: (f.planningLots || []).filter(actif),
     coactivites: (f.planningCoactivites || []).filter(actif)
   };
+}
+// 30/11 (demande d'Alain, sur le modele d'un tableau Periode / Intervenants
+// simultanes vu chez Harmo) : synthese du planning par PERIODE plutot que
+// par paire de taches -- un "balayage" (sweep-line) deterministe des lots
+// actifs (cf. planningFaitsActifs) donne, pour chaque intervalle de temps
+// sans changement, la liste des lots en cours (un seul lot = pas de
+// co-activite, plusieurs = co-activite). Beaucoup plus lisible dans le PGC
+// qu'un dump de chaque paire de taches qui se chevauchent (cf.
+// detecterCoactivitesPlanning, qui reste utilisee ailleurs -- IC,
+// comparaison PPSPS -- ou le detail fin est utile).
+// Le "lot" affiche est l'avant-dernier niveau du libelle hierarchique
+// (phase > zone > LOT > tache) -- le niveau le plus proche d'un vrai nom
+// de corps de metier/lot ; pour un planning PDF (libelles non hierarchises)
+// c'est simplement le libelle entier.
+function _libelleLotPourPeriode(label) {
+  var parts = String(label || '').split(' > ');
+  return parts.length > 1 ? parts[parts.length - 2] : parts[0];
+}
+function calculerPeriodesPlanning(lots) {
+  if (!lots || !lots.length) return [];
+  var intervalles = lots.map(function (l) {
+    return { debut: new Date(l.debut), fin: new Date(l.fin), lot: _libelleLotPourPeriode(l.label) };
+  }).filter(function (iv) { return !isNaN(iv.debut.getTime()) && !isNaN(iv.fin.getTime()) && iv.fin > iv.debut; });
+  if (!intervalles.length) return [];
+  var pointsSet = {};
+  intervalles.forEach(function (iv) { pointsSet[iv.debut.getTime()] = true; pointsSet[iv.fin.getTime()] = true; });
+  var points = Object.keys(pointsSet).map(Number).sort(function (a, b) { return a - b; });
+  var brutes = [];
+  for (var i = 0; i < points.length - 1; i++) {
+    var pDebut = points[i], pFin = points[i + 1];
+    var actifs = {};
+    intervalles.forEach(function (iv) {
+      var d = iv.debut.getTime(), f = iv.fin.getTime();
+      if (d <= pDebut && pDebut < f) actifs[iv.lot] = true;
+    });
+    var liste = Object.keys(actifs).sort();
+    if (liste.length) brutes.push({ debut: new Date(pDebut), fin: new Date(pFin), lots: liste });
+  }
+  // Fusion des periodes consecutives dont l'ensemble de lots actifs est
+  // EXACTEMENT identique (evite une ligne par micro-variation sans interet).
+  var fusion = [];
+  brutes.forEach(function (p) {
+    var dernier = fusion[fusion.length - 1];
+    if (dernier && dernier.lots.join('|') === p.lots.join('|')) {
+      dernier.fin = p.fin;
+    } else {
+      fusion.push({ debut: p.debut, fin: p.fin, lots: p.lots.slice() });
+    }
+  });
+  return fusion;
+}
+function _clePeriodePlanning(p) {
+  return p.debut.toISOString() + '|' + p.fin.toISOString() + '|' + p.lots.join(',');
+}
+// Recalcule faits.planningPeriodes a partir des lots actifs courants, en
+// conservant la "mesure" deja redigee par Alain pour chaque periode encore
+// presente (retrouvee via sa cle stable) -- jamais ecrasee par un recalcul.
+// Appele a chaque depot/relecture de planning et a chaque exclusion/
+// reactivation d'un ancien planning (cf. extraireEtStockerPlanningPhasage,
+// enregistrerFaitsPlanning).
+function recalculerPeriodesPlanning(affaire) {
+  var f = affaireFaits(affaire);
+  var lots = planningFaitsActifs(affaire).lots || [];
+  var periodes = calculerPeriodesPlanning(lots);
+  var anciennes = {};
+  (f.planningPeriodes || []).forEach(function (p) { if (p && p.cle) anciennes[p.cle] = p; });
+  f.planningPeriodes = periodes.map(function (p) {
+    var cle = _clePeriodePlanning(p);
+    var ancienne = anciennes[cle];
+    return { cle: cle, debut: p.debut.toISOString(), fin: p.fin.toISOString(), lots: p.lots, mesure: ancienne ? ancienne.mesure : '' };
+  });
 }
 
 // (injecterAnalyseRapport retiree le 31/10 : 0 appelant, remplacee par affaireFaits)
@@ -8845,7 +8978,12 @@ function corpsSection3PGCNatif(data, faits) {
   var b = '';
   b += wH('3. Mesures de coordination (R.4532-44, 3°)');
 
-  if (!entreprises.some(function(e){ return e.dateInterv; }) && !(faits.coactivites && faits.coactivites.length)) {
+  // 30/11 : periodes de phasage (faits.planningPeriodes, cf.
+  // recalculerPeriodesPlanning) comptent desormais aussi comme "planning
+  // etabli" -- sinon ce bandeau redirait "pas encore de planning" alors
+  // meme que le tableau Periode / Intervenants simultanes (section 2.5)
+  // affiche deja le phasage reel.
+  if (!entreprises.some(function(e){ return e.dateInterv; }) && !(faits.coactivites && faits.coactivites.length) && !(faits.planningPeriodes && faits.planningPeriodes.length)) {
     b += wP('Le planning prévisionnel n\'étant pas encore établi, les mesures liées au phasage et aux interfaces entre entreprises (ordre d\'intervention, coactivité, enchaînements de tâches entre lots) seront complétées dès sa communication, notamment en réunion de préparation de chantier.', {sz:18, spacing:80, color:'92400e'});
   }
 
@@ -9740,11 +9878,30 @@ function genererPGCNatif(ref){
     // 2.5 Phasage et co-activite (planning, cf. ouvrirFaitsPlanning) --
     // les alertes critiques du planning sont distinguees car elles
     // appellent des mesures de prevention specifiques.
+    // 30/11 (demande d'Alain, sur un modele vu chez Harmo -- "prend ce
+    // modele, tout simplement") : quand un planning a ete depose (PDF ou
+    // .mpp) et que des periodes ont ete calculees (cf.
+    // calculerPeriodesPlanning), on affiche un TABLEAU Periode /
+    // Intervenants simultanes & mesures cles -- bien plus lisible que le
+    // dump d'une ligne par paire de taches qui se chevauchent. Si aucun
+    // planning n'a ete depose pour ce chantier (anciennes affaires, ou
+    // chantier sans planning importe), on garde l'ancien format en texte
+    // libre (faits.coactivites), jamais perdu.
     var coact = faits.coactivites || [], alertes = faits.alertesPlanning || [];
-    if (coact.length || alertes.length) {
+    var periodes = faits.planningPeriodes || [];
+    if (periodes.length || coact.length || alertes.length) {
       if (sectionsVides) { body += wH('2. Organisation générale, diagnostics et contraintes'); sectionsVides = false; }
       body += wP('Phasage et co-activité', {b:true,sz:20,spacing:60});
-      coact.forEach(function(c){ var txt = c.description || c; if (txt) body += wLi(txt); });
+      if (periodes.length) {
+        var rowsPeriodes = periodes.map(function (p) {
+          var aff = _libellePeriodePourAffichage(p);
+          var cell2 = aff.intervenants.charAt(0).toUpperCase() + aff.intervenants.slice(1) + '.' + (p.mesure ? ' ' + p.mesure : '');
+          return [aff.periode, cell2];
+        });
+        body += wTable(['Période', 'Intervenants simultanés & mesures clés'], rowsPeriodes, [2600, 6400]);
+      } else {
+        coact.forEach(function(c){ var txt = c.description || c; if (txt) body += wLi(txt); });
+      }
       if (alertes.length) {
         body += wP('Alertes critiques du planning', {b:true,sz:18,color:'B91C1C',spacing:40});
         alertes.forEach(function(a){ if (a) body += wLi(a); });
