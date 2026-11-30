@@ -4052,17 +4052,90 @@ function enregistrerFaitsAmiante(affaire, fichierNom) {
 // n'avait donc jamais de fiche de faits, meme si le document etait bien au
 // dossier (cf. deposerPieceDossier).
 // ============================================================================
-function ouvrirFaitsPlomb(fichierNom) {
+function repererPresencePlomb(texte) {
+  // 30/11 (meme demande qu'amiante, Alain : "ca m'interesse" sur le seuil
+  // reglementaire) : lecture deterministe (pdf.js, pas d'IA) des rapports
+  // plomb (CREP / diagnostic avant travaux). Contrairement a l'amiante, ces
+  // rapports ne portent pas de synthese "Presence/Absence" explicite --
+  // seulement un tableau de mesures brutes en mg/cm2 par unite de
+  // diagnostic. Le seuil reglementaire de presence de plomb est 1,0 mg/cm2
+  // (arrete du 19 aout 2011 relatif au CREP, norme NF X 46-031 -- confirme
+  // dans le rapport lui-meme : l'etalon de calibration de l'appareil a
+  // fluorescence X est fixe "a une valeur proche du seuil" = 1,01 mg/cm2).
+  // Chaque ligne du tableau se termine par le texte fixe "Voir tableau de
+  // recensement des travaux" juste apres la valeur mesuree -- utilise ici
+  // comme ancre fiable pour recuperer toutes les mesures, verifie contre
+  // le texte REEL produit par extraireTexteFichier (pdf.js, jointure plate
+  // par page) sur les 7 rapports plomb reels de l'affaire Chalonnes (1 avec
+  // presence reelle jusqu'a 11,4 mg/cm2, 6 sans aucune mesure au-dessus du
+  // seuil). Jamais ecrit tel quel dans l'affaire : seulement une
+  // proposition pre-remplie, relue et validee par Alain (meme principe que
+  // repererPresenceAmiante).
+  var SEUIL_PLOMB = 1.0;
+  var texteNorm = (texte || '').replace(/\s+/g, ' ');
+  var reHeading = /(?:Rez de chauss[ée]e|[0-9]{1,2}(?:er|[ée]me)?\s*[ée]tage|Sous-sol)\s*[\-\u2013]\s*[A-ZÀ-Ý][A-Za-zà-ÿ0-9' ]{2,30}/g;
+  var headings = [];
+  var hm;
+  while ((hm = reHeading.exec(texteNorm))) headings.push({ pos: hm.index, text: hm[0].replace(/\s+/g, ' ').replace(/\s+[A-Z]$/, '').trim() });
+  var reVal = /([0-9]+(?:[.,][0-9]+)?)\s+Voir tableau de recensement des\s+travaux/g;
+  var points = [];
+  var uneValeurTrouvee = false;
+  var m;
+  while ((m = reVal.exec(texteNorm))) {
+    uneValeurTrouvee = true;
+    var val = parseFloat(m[1].replace(',', '.'));
+    if (isNaN(val) || val < SEUIL_PLOMB) continue;
+    var pos = m.index;
+    var room = '';
+    for (var i = 0; i < headings.length; i++) { if (headings[i].pos <= pos) room = headings[i].text; else break; }
+    var avant = texteNorm.slice(Math.max(0, pos - 150), pos);
+    avant = avant.replace(/^[\s\S]*Voir tableau de recensement des\s+travaux\s*/, '');
+    avant = avant.replace(/^[\s\S]*Observation\s*\/\s*Travaux\s*/, '');
+    avant = avant.replace(/^\s*[0-9]{1,3}\s*/, '');
+    avant = avant.replace(/\s+/g, ' ').trim();
+    var label = [room, avant].filter(function (s) { return s; }).join(' — ');
+    if (label && points.indexOf(label) === -1) points.push(label + ' (' + m[1] + ' mg/cm²)');
+  }
+  if (points.length) return { presence: true, localisation: points.slice(0, 8).join(' ; ') + (points.length > 8 ? '…' : '') };
+  if (uneValeurTrouvee) return { presence: false, localisation: '' };
+  return null;
+}
+// Appelee au depot d'un DIAG plomb/CREP : lit le PDF (pdf.js, cote client,
+// pas d'IA), repere presence/absence (seuil 1,0 mg/cm2) et la localisation,
+// et ouvre la fiche de faits avec cette proposition pre-remplie -- jamais
+// ecrit directement dans l'affaire (cf. ouvrirFaitsPlomb ci-dessous : la
+// proposition ne remplace un champ que si rien n'a encore ete valide pour
+// cette affaire).
+async function ouvrirFaitsPlombDepuisFichier(file) {
+  var proposition = null;
+  try {
+    var texte = await extraireTexteFichier(file);
+    if (texte && texte.replace(/\s/g, '').length >= 30) proposition = repererPresencePlomb(texte);
+  } catch (err) {
+    // Document scanne/illisible : on ouvre quand meme la fiche, vide --
+    // Alain peut toujours la remplir a la main en lisant le rapport lui-meme.
+  }
+  ouvrirFaitsPlomb(file.name, proposition);
+}
+function ouvrirFaitsPlomb(fichierNom, proposition) {
   var affaire = currentAffaireObj();
   if (!affaire) { showToast('Ouvrez une affaire avant de saisir ces faits', 'error'); return; }
   var f = affaireFaits(affaire).plomb;
+  // La proposition reperee automatiquement (seuil 1,0 mg/cm2) ne s'applique
+  // que si rien n'a encore ete valide pour cette affaire (f.source vide).
+  var propUse = (proposition && !f.source) ? proposition : null;
+  var presenceAff = propUse ? propUse.presence : f.presence;
+  var localisationAff = (propUse && propUse.localisation) ? propUse.localisation : f.localisation;
   var html = '<p style="margin-bottom:10px;font-size:13px;color:var(--text-light);">'
     + (fichierNom ? 'Document depose : <strong>' + icEscAttr(fichierNom) + '</strong>. ' : '')
     + 'Ces faits alimentent la grille de la fiche IC (§7) et les observations du CSPS. Laissez vide si non concerne.</p>'
+    + (propUse ? '<p style="margin-bottom:10px;font-size:13px;color:#B45309;"><strong>Repere automatiquement dans le rapport (seuil reglementaire 1,0 mg/cm², a verifier, rien n\'est juge a votre place) :</strong> '
+        + (propUse.presence ? 'presence de plomb relevee au-dessus du seuil' + (propUse.localisation ? ' — ' + icEscAttr(propUse.localisation) : '') : 'aucune mesure au-dessus du seuil dans ce rapport')
+        + '. Relisez et corrigez avant d\'enregistrer.</p>' : '')
     + '<div class="field" style="margin-bottom:10px;"><label style="display:flex;align-items:center;gap:8px;text-transform:none;font-size:14px;">'
-    + '<input type="checkbox" id="faits-pb-presence"' + (f.presence ? ' checked' : '') + '> Plomb detecte</label></div>'
+    + '<input type="checkbox" id="faits-pb-presence"' + (presenceAff ? ' checked' : '') + '> Plomb detecte</label></div>'
     + '<div class="field" style="margin-bottom:10px;"><label>Localisation</label>'
-    + '<input type="text" id="faits-pb-loc" value="' + icEscAttr(f.localisation) + '" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:6px;" placeholder="Ex: peintures anciennes, menuiseries exterieures"></div>'
+    + '<input type="text" id="faits-pb-loc" value="' + icEscAttr(localisationAff) + '" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:6px;" placeholder="Ex: peintures anciennes, menuiseries exterieures"></div>'
     + '<div class="form-row"><div class="field"><label>Date du rapport</label>'
     + '<input type="text" id="faits-pb-date" value="' + icEscAttr(f.date_rapport) + '" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:6px;" placeholder="JJ/MM/AAAA"></div>'
     + '<div class="field"><label>Bureau / operateur</label>'
@@ -5593,7 +5666,7 @@ async function deposerPieceDossier(affaire, file, type, bulk) {
         var nomDiagNorm = normFichierClassement(file.name);
         // "crep" = Constat de Risque d'Exposition au Plomb -- autre nom
         // courant d'un diagnostic plomb avant travaux.
-        if (/plomb|crep/.test(nomDiagNorm)) ouvrirFaitsPlomb(file.name);
+        if (/plomb|crep/.test(nomDiagNorm)) ouvrirFaitsPlombDepuisFichier(file);
         else ouvrirFaitsAmianteDepuisFichier(file);
       }
       else if (type === 'CONTRAINTES') ouvrirFaitsContraintes(file.name);
