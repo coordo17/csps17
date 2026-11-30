@@ -3487,6 +3487,12 @@ async function importerDossierVrac(event) {
   var files = Array.prototype.slice.call(event.target.files || []);
   event.target.value = '';
   if (!files.length) return;
+  // 30/11 (demande d'Alain, dossier Chalonnes tres volumineux -- gros PDF +
+  // plans -- qui donnait l'impression que "rien ne se passe") : on affiche
+  // tout de suite un message, AVANT la lecture/classement de chaque fichier
+  // (qui peut prendre plusieurs minutes sur un gros dossier), plutot que de
+  // rester muet jusqu'a la fin de cette premiere passe.
+  showToast('Lecture de ' + files.length + ' fichier(s) en cours, ca peut prendre plusieurs minutes sur un gros dossier...', '');
 
   // 13/11 : classement en 3 passes -- nom du fichier (fiable), puis contenu
   // en secours si le nom n'a rien donne (moins fiable, signale a part),
@@ -8068,23 +8074,55 @@ function wTblRow(cells){
     var couleurC = forcerTbl ? '000000' : (c.color||'');
     var sousP = c.sub ? '<w:p><w:pPr><w:spacing w:after="20"/></w:pPr><w:r><w:rPr><w:i/><w:color w:val="94a3b8"/><w:sz w:val="15"/></w:rPr><w:t xml:space="preserve">'+escX(c.sub)+'</w:t></w:r></w:p>' : '';
     if(c.paras && c.paras.length){
+      var texteEnteteXml = c.text ? '<w:p><w:pPr><w:spacing w:after="60"/></w:pPr><w:r><w:rPr>'+(c.b?'<w:b/>':'')+(couleurC?'<w:color w:val="'+couleurC+'"/>':'')+'<w:sz w:val="'+tailleC+'"/></w:rPr><w:t xml:space="preserve">'+escX(c.text)+'</w:t></w:r></w:p>' : '';
       var parasXml = c.paras.map(function(p){
         var pb = (typeof p === 'object') ? p.b : false;
         var ptxt = (typeof p === 'object') ? p.text : p;
         return '<w:p><w:pPr><w:spacing w:after="60"/></w:pPr><w:r><w:rPr>'+(pb?'<w:b/>':'')+(couleurC?'<w:color w:val="'+couleurC+'"/>':'')+'<w:sz w:val="'+tailleC+'"/></w:rPr><w:t xml:space="preserve">'+escX(ptxt||'')+'</w:t></w:r></w:p>';
       }).join('');
-      return '<w:tc><w:tcPr><w:tcW w:w="'+(c.w||2000)+'" w:type="dxa"/>'+(c.shade?'<w:shd w:val="clear" w:fill="'+c.shade+'"/>':'')+'</w:tcPr>'+parasXml+sousP+'</w:tc>';
+      return '<w:tc><w:tcPr><w:tcW w:w="'+(c.w||2000)+'" w:type="dxa"/>'+(c.shade?'<w:shd w:val="clear" w:fill="'+c.shade+'"/>':'')+'</w:tcPr>'+texteEnteteXml+parasXml+sousP+(c.xml||'')+'</w:tc>';
     }
+    var texteXml = (c.text || !c.xml) ? '<w:p><w:pPr><w:spacing w:after="20"/></w:pPr><w:r><w:rPr>'+(c.b?'<w:b/>':'')+(couleurC?'<w:color w:val="'+couleurC+'"/>':'')+'<w:sz w:val="'+tailleC+'"/></w:rPr><w:t xml:space="preserve">'+escX(c.text||'')+'</w:t></w:r></w:p>' : '';
     return '<w:tc><w:tcPr><w:tcW w:w="'+(c.w||2000)+'" w:type="dxa"/>'+(c.shade?'<w:shd w:val="clear" w:fill="'+c.shade+'"/>':'')+'</w:tcPr>'
-      +'<w:p><w:pPr><w:spacing w:after="20"/></w:pPr><w:r><w:rPr>'+(c.b?'<w:b/>':'')+(couleurC?'<w:color w:val="'+couleurC+'"/>':'')+'<w:sz w:val="'+tailleC+'"/></w:rPr><w:t xml:space="preserve">'+escX(c.text||'')+'</w:t></w:r></w:p>'+sousP+'</w:tc>';
+      +texteXml+sousP+(c.xml||'')+'</w:tc>';
   }).join('')+'</w:tr>';
+}
+function wTableSansBordure(rows,widths){
+  var body = rows.map(function(r){ return wTblRow(r.map(function(v,i){
+    if(v && typeof v === 'object'){ return {text:v.text,sub:v.sub,paras:v.paras,w:widths[i],sz:16,b:v.b,color:v.color,xml:v.xml}; }
+    return {text:v,w:widths[i],sz:16};
+  })); }).join('');
+  return '<w:tbl><w:tblPr><w:tblW w:w="'+widths.reduce(function(s,w){return s+w;},0)+'" w:type="dxa"/></w:tblPr>'
+    +'<w:tblGrid>'+widths.map(function(w){ return '<w:gridCol w:w="'+w+'"/>'; }).join('')+'</w:tblGrid>'
+    +body+'</w:tbl>';
+}
+function wTableUnique(cells, widths, trHeight){
+  var totalTbl = widths.reduce(function(s,w){ return s+w; },0);
+  var cellsCfg = cells.map(function(c,i){
+    return {text:c.text, sub:c.sub, paras:c.paras, w:widths[i], sz:16, b:c.b, color:c.color, xml:c.xml};
+  });
+  var body = wTblRow(cellsCfg);
+  if (trHeight) {
+    body = body.replace('<w:tr>', '<w:tr><w:trPr><w:trHeight w:val="'+trHeight+'" w:hRule="atLeast"/></w:trPr>');
+  }
+  return '<w:tbl><w:tblPr><w:tblW w:w="'+totalTbl+'" w:type="dxa"/><w:tblBorders>'
+    +'<w:top w:val="single" w:sz="4" w:color="999999"/><w:left w:val="single" w:sz="4" w:color="999999"/>'
+    +'<w:bottom w:val="single" w:sz="4" w:color="999999"/><w:right w:val="single" w:sz="4" w:color="999999"/>'
+    +'<w:insideH w:val="single" w:sz="4" w:color="CCCCCC"/><w:insideV w:val="single" w:sz="4" w:color="CCCCCC"/>'
+    +'</w:tblBorders></w:tblPr><w:tblGrid>'+widths.map(function(w){ return '<w:gridCol w:w="'+w+'"/>'; }).join('')+'</w:tblGrid>'
+    +body+'</w:tbl>';
+}
+function wTableCompact(headers,rows,widths){
+  var filler = wP(' ',{sz:8});
+  var xml = wTable(headers,rows,widths);
+  return xml.slice(-filler.length) === filler ? xml.slice(0, -filler.length) : xml;
 }
 function wTable(headers,rows,widths){
   widths = widths || headers.map(function(){ return Math.floor(9000/headers.length); });
   var _totalTbl = widths.reduce(function(s,w){ return s+w; },0);
   var head = wTblRow(headers.map(function(h,i){ return {text:h,b:true,w:widths[i],shade:'D9E2F3',sz:16}; }));
   var body = rows.map(function(r){ return wTblRow(r.map(function(v,i){
-    if(v && typeof v === 'object'){ return {text:v.text,sub:v.sub,paras:v.paras,w:widths[i],sz:16,b:v.b,color:v.color}; }
+    if(v && typeof v === 'object'){ return {text:v.text,sub:v.sub,paras:v.paras,w:widths[i],sz:16,b:v.b,color:v.color,xml:v.xml}; }
     return {text:v,w:widths[i],sz:16};
   })); }).join('');
   return '<w:tbl><w:tblPr><w:tblW w:w="'+_totalTbl+'" w:type="dxa"/><w:tblBorders>'
@@ -9444,20 +9482,85 @@ var DEVIS_TAUX_VISITES = 70;      // EUR/h, visites de chantier / reunions
 // Auray) plutot qu'au bareme kilometrique -- modifiable a chaque devis
 // (distance, nombre de trajets reels... Alain ajuste le chiffre lui-meme).
 var DEVIS_DEPLACEMENT_FORFAIT_DEFAUT = 500;
+// Coordonnees de l'emetteur (Alain / CSPS17), pour l'en-tete du devis --
+// reprises telles quelles de ses conventions signees (Auray, St-Mars,
+// Ploneour-Lanvern). A ajuster ici si elles changent.
+// Logo CSPS17 fourni par Alain (30/11), redimensionne a 300x214px/~13ko
+// pour ne pas alourdir le .docx. cx/cy en EMU (914400 EMU = 1 pouce),
+// ratio 300:214 respecte pour ne pas deformer le logo.
+var DEVIS_LOGO_B64 = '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';
+var DEVIS_LOGO_CX = 1700000, DEVIS_LOGO_CY = 1213000;
+function wImageCentree(dataUrlOuB64, cx, cy, rid) {
+  var b64brut = String(dataUrlOuB64 || '').indexOf(',') >= 0 ? dataUrlOuB64.split(',')[1] : dataUrlOuB64;
+  if (!b64brut) return '';
+  return '<w:p><w:pPr><w:jc w:val="center"/><w:spacing w:after="80"/></w:pPr><w:r><w:drawing>'
+    + '<wp:inline xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" distT="0" distB="0" distL="0" distR="0">'
+    + '<wp:extent cx="' + cx + '" cy="' + cy + '"/><wp:effectExtent l="0" t="0" r="0" b="0"/>'
+    + '<wp:docPr id="' + rid + '" name="logo' + rid + '"/>'
+    + '<wp:cNvGraphicFramePr><a:graphicFrameLocks xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" noChangeAspect="1"/></wp:cNvGraphicFramePr>'
+    + '<a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">'
+    + '<pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">'
+    + '<pic:nvPicPr><pic:cNvPr id="' + rid + '" name="logo' + rid + '"/><pic:cNvPicPr/></pic:nvPicPr>'
+    + '<pic:blipFill><a:blip xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:embed="rId' + rid + '"/>'
+    + '<a:stretch><a:fillRect/></a:stretch></pic:blipFill>'
+    + '<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="' + cx + '" cy="' + cy + '"/></a:xfrm>'
+    + '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr>'
+    + '</pic:pic></a:graphicData></a:graphic></wp:inline>'
+    + '</w:drawing></w:r></w:p>';
+}
+// bytes utilisables par zipStore (Uint8Array) a partir du base64 brut
+// retenu par wImageCentree -- evite de redecoder deux fois le meme texte.
+function _devisImgBytes(dataUrlOuB64) {
+  var b64brut = String(dataUrlOuB64 || '').indexOf(',') >= 0 ? dataUrlOuB64.split(',')[1] : dataUrlOuB64;
+  if (!b64brut) return null;
+  var bin = atob(b64brut), arr = new Uint8Array(bin.length);
+  for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+  return arr;
+}
+var DEVIS_EMETTEUR = {
+  nom: 'CSPS17 — Alain SUZANNE',
+  adresse: '2, rue des Petites Renaudières — 17250 Saint-Porchaire',
+  siret: '478 390 040 00044',
+  tel: '07 81 08 30 54',
+  mail: 'coordo17sps@gmail.com',
+};
 // Alain est en micro-entreprise (franchise en base de TVA, art. 293 B du
 // CGI) : contrairement au devis de Fred (EURL, assujetti a la TVA), ses
 // propres devis ne doivent JAMAIS afficher de TVA ni de "Total TTC" -- le
 // montant a payer est le Total HT lui-meme, assorti de la mention legale.
 var DEVIS_MENTION_TVA = 'TVA non applicable, article 293 B du Code général des impôts.';
+// Pied de page du devis (uniquement ce document -- ne touche pas au pied
+// de page partage _footerXmlPagination() des autres documents generes) :
+// coordonnees d'Alain + numerotation de page.
+function _footerXmlDevis(){
+  var rpr = '<w:rPr><w:sz w:val="14"/><w:color w:val="94a3b8"/></w:rPr>';
+  return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+    + '<w:ftr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+    + '<w:p><w:pPr><w:jc w:val="center"/>' + rpr + '</w:pPr>'
+    + '<w:r>' + rpr + '<w:t xml:space="preserve">' + DEVIS_EMETTEUR.nom + ' — ' + DEVIS_EMETTEUR.adresse + ' — SIRET ' + DEVIS_EMETTEUR.siret + ' — ' + DEVIS_EMETTEUR.tel + ' — ' + DEVIS_EMETTEUR.mail + '</w:t></w:r></w:p>'
+    + '<w:p><w:pPr><w:jc w:val="center"/>' + rpr + '</w:pPr>'
+    + '<w:r>' + rpr + '<w:fldChar w:fldCharType="begin"/></w:r>'
+    + '<w:r>' + rpr + '<w:instrText xml:space="preserve"> PAGE </w:instrText></w:r>'
+    + '<w:r>' + rpr + '<w:fldChar w:fldCharType="separate"/></w:r>'
+    + '<w:r>' + rpr + '<w:t>1</w:t></w:r>'
+    + '<w:r>' + rpr + '<w:fldChar w:fldCharType="end"/></w:r>'
+    + '<w:r>' + rpr + '<w:t xml:space="preserve"> / </w:t></w:r>'
+    + '<w:r>' + rpr + '<w:fldChar w:fldCharType="begin"/></w:r>'
+    + '<w:r>' + rpr + '<w:instrText xml:space="preserve"> NUMPAGES </w:instrText></w:r>'
+    + '<w:r>' + rpr + '<w:fldChar w:fldCharType="separate"/></w:r>'
+    + '<w:r>' + rpr + '<w:t>1</w:t></w:r>'
+    + '<w:r>' + rpr + '<w:fldChar w:fldCharType="end"/></w:r>'
+    + '</w:p></w:ftr>';
+}
 
 // Poste conception : {libelle, heures, montant} -- montants forfaitaires fixes
 // (reunion MOA/MOE facturee en forfait a 200 EUR, sans heures associees).
 function devisPostesConception() {
   return [
-    { libelle: 'Réunion avec le Maître d’Ouvrage et le Maître d’œuvre', heures: null, montant: 200 },
-    { libelle: 'Analyse dossier APS/APD', heures: 5, montant: 5 * DEVIS_TAUX_CONCEPTION },
-    { libelle: 'Analyse dossiers Permis de construire & DCE', heures: 3, montant: 3 * DEVIS_TAUX_CONCEPTION },
-    { libelle: 'Élaboration du PGC', heures: 4, montant: 4 * DEVIS_TAUX_CONCEPTION },
+    { libelle: 'Réunion avec le Maître d’Ouvrage et Maître d’œuvre, analyse des dossiers APS/APD et Permis de construire/DCE', vacation: 'F', heures: 'F', taux: null, montant: 200 },
+    { libelle: 'Élaboration du Plan Général de Coordination', vacation: 1, heures: 5, taux: DEVIS_TAUX_CONCEPTION, montant: 5 * DEVIS_TAUX_CONCEPTION },
+    { libelle: 'Constitution du D.I.U.O.', vacation: 1, heures: 5, taux: DEVIS_TAUX_CONCEPTION, montant: 5 * DEVIS_TAUX_CONCEPTION },
+    { libelle: 'Ouverture du Registre Journal', vacation: 1, heures: 2, taux: DEVIS_TAUX_CONCEPTION, montant: 2 * DEVIS_TAUX_CONCEPTION },
   ];
 }
 function devisTotalConception() {
@@ -9501,21 +9604,9 @@ function devisCalculer(p) {
   var heuresIC = Math.max(1, Math.round(nbEntreprisesTotal * 0.53));
   var montantIC = heuresIC * DEVIS_TAUX_IC;
 
-  // Postes fixes de la phase realisation (socle qui ne varie jamais avec la
-  // duree reelle du chantier -- en particulier la consignation du registre
-  // journal, 12h FIXES meme sur un chantier tres long ou tres court).
-  var postesRealisationFixes = [
-    { libelle: 'Inspections communes', heures: heuresIC, montant: montantIC, tauxLabel: DEVIS_TAUX_IC + ' €/h' },
-    { libelle: 'Examen et harmonisation des PPSPS', heures: 10, montant: 10 * DEVIS_TAUX_REALISATION, tauxLabel: DEVIS_TAUX_REALISATION + ' €/h' },
-    { libelle: 'Tenue à jour du PGC', heures: 1, montant: 1 * DEVIS_TAUX_REALISATION, tauxLabel: DEVIS_TAUX_REALISATION + ' €/h' },
-    { libelle: 'Complément DIUO et reprographie', heures: 2, montant: 2 * DEVIS_TAUX_REALISATION, tauxLabel: DEVIS_TAUX_REALISATION + ' €/h' },
-    { libelle: 'Consignation et mise à jour du registre journal', heures: 12, montant: 12 * DEVIS_TAUX_REALISATION, tauxLabel: DEVIS_TAUX_REALISATION + ' €/h' },
-    { libelle: 'Finalisation et remise du DIUO', heures: 2, montant: 2 * DEVIS_TAUX_REALISATION, tauxLabel: DEVIS_TAUX_REALISATION + ' €/h' },
-  ];
-  var montantFixeRealisation = postesRealisationFixes.reduce(function(s, l){ return s + l.montant; }, 0);
-
-  // Partie variable, proportionnelle a la duree : visites de chantier.
-  var heuresVisites = p.dureeMois * p.visitesParMois * 2.5;
+  // Visites de chantier : partie variable, proportionnelle a la duree.
+  var nbVisitesTotal = p.dureeMois * p.visitesParMois;
+  var heuresVisites = nbVisitesTotal * 2.5;
   var montantVisites = heuresVisites * DEVIS_TAUX_VISITES;
 
   // CISSCT : uniquement en categorie 1 (obligatoire, R.4532-77) -- jamais en
@@ -9526,7 +9617,25 @@ function devisCalculer(p) {
   // Fred sur son devis Auray -- 500 EUR par defaut, ajustable par chantier).
   var montantDeplacement = p.deplacementForfait;
 
-  var totalRealisation = montantFixeRealisation + montantVisites + montantCissct + montantDeplacement;
+  // Phase realisation, dans L'ORDRE DU TABLEAU DE FRED (Inspections,
+  // Examen PPSPS, Visite de chantier, Tenue PGC, [CISSCT si cat.1],
+  // Complement DIUO, Consignation registre, Finalisation DIUO,
+  // Deplacement) -- socle fixe sauf Inspections (variable, cf. ci-dessus)
+  // et Visite de chantier (variable, proportionnelle a la duree).
+  var lignesRealisation = [
+    { libelle: 'Inspections communes avec chaque entreprise', vacation: 'F', heures: heuresIC, taux: DEVIS_TAUX_IC, montant: montantIC },
+    { libelle: 'Examen et harmonisation des PPSPS', vacation: 'F', heures: 10, taux: DEVIS_TAUX_REALISATION, montant: 10 * DEVIS_TAUX_REALISATION },
+    { libelle: 'Visite de chantier, vérification des mesures du PGC, réunion de chantier', vacation: nbVisitesTotal, heures: heuresVisites, taux: DEVIS_TAUX_VISITES, montant: montantVisites },
+    { libelle: 'Tenue à jour et adaptation du Plan Général de Coordination', vacation: 1, heures: 1, taux: DEVIS_TAUX_REALISATION, montant: 1 * DEVIS_TAUX_REALISATION },
+  ];
+  if (p.cat === 1) lignesRealisation.push({ libelle: 'Présidence, réunion et secrétariat du CISSCT', vacation: '—', heures: '—', taux: null, montant: montantCissct });
+  lignesRealisation.push(
+    { libelle: 'Complément D.I.U.O. et reprographie', vacation: 1, heures: 2, taux: DEVIS_TAUX_REALISATION, montant: 2 * DEVIS_TAUX_REALISATION },
+    { libelle: 'Consignation et mise à jour du Registre Journal', vacation: 27, heures: 12, taux: DEVIS_TAUX_REALISATION, montant: 12 * DEVIS_TAUX_REALISATION },
+    { libelle: 'Finalisation et remise du D.I.U.O.', vacation: 1, heures: 2, taux: DEVIS_TAUX_REALISATION, montant: 2 * DEVIS_TAUX_REALISATION },
+    { libelle: 'Frais de déplacements (forfait)', vacation: '—', heures: '—', taux: null, montant: montantDeplacement }
+  );
+  var totalRealisation = lignesRealisation.reduce(function(s, l){ return s + l.montant; }, 0);
   var totalConception = devisTotalConception();
   var totalHT = totalConception + totalRealisation;
   // Micro-entreprise : pas de TVA (franchise en base, art. 293 B du CGI) --
@@ -9544,8 +9653,7 @@ function devisCalculer(p) {
     nbEntreprisesTotal: nbEntreprisesTotal,
     heuresIC: heuresIC,
     montantIC: montantIC,
-    postesRealisationFixes: postesRealisationFixes,
-    montantFixeRealisation: montantFixeRealisation,
+    lignesRealisation: lignesRealisation,
     heuresVisites: heuresVisites,
     montantVisites: montantVisites,
     montantCissct: montantCissct,
@@ -9648,28 +9756,33 @@ function devisDefautsDependants() {
 }
 
 // Affiche les totaux en direct (appele a chaque saisie dans la calculette).
+// Une ligne de tableau HTML (calculette) a 4 colonnes de donnees, memes
+// intitules que le tableau papier de Fred -- Vacation / Heures / Taux
+// horaire / Montant -- partagee par Conception et Realisation.
+function devisLigneHtml(l) {
+  return '<tr><td style="padding:3px 6px;">' + escHtml(l.libelle) + '</td>'
+    + '<td style="padding:3px 6px;text-align:center;">' + escHtml(String(l.vacation)) + '</td>'
+    + '<td style="padding:3px 6px;text-align:right;">' + (typeof l.heures === 'number' ? (Math.round(l.heures*100)/100) + ' h' : escHtml(String(l.heures))) + '</td>'
+    + '<td style="padding:3px 6px;text-align:right;">' + (l.taux ? devisFormatEUR(l.taux) + '/h' : '—') + '</td>'
+    + '<td style="padding:3px 6px;text-align:right;font-weight:600;">' + devisFormatEUR(l.montant) + '</td></tr>';
+}
+var DEVIS_ENTETE_HTML = '<tr style="font-weight:700;border-bottom:1px solid #cbd5e1;"><td style="padding:3px 6px;">Poste</td>'
+  + '<td style="padding:3px 6px;text-align:center;">Vacation</td><td style="padding:3px 6px;text-align:right;">Heures</td>'
+  + '<td style="padding:3px 6px;text-align:right;">Taux</td><td style="padding:3px 6px;text-align:right;">Montant</td></tr>';
+
 function devisRecalculer() {
   var zone = document.getElementById('devis-calc-resultat');
   if (!zone) return;
   var r = devisCalculer();
-  var p = r.params;
-  var lignesFixes = r.postesRealisationFixes.map(function(l){
-    return '<tr><td style="padding:3px 6px;">' + escHtml(l.libelle) + '</td>'
-      + '<td style="padding:3px 6px;text-align:right;">' + (l.heures!=null ? l.heures+' h' : '—') + '</td>'
-      + '<td style="padding:3px 6px;text-align:right;font-weight:600;">' + devisFormatEUR(l.montant) + '</td></tr>';
-  }).join('');
-  var ligneVisites = '<tr><td style="padding:3px 6px;">Visites de chantier (' + p.dureeMois + ' mois × ' + p.visitesParMois + '/mois × 2,5h)</td>'
-    + '<td style="padding:3px 6px;text-align:right;">' + (Math.round(r.heuresVisites*100)/100) + ' h</td>'
-    + '<td style="padding:3px 6px;text-align:right;font-weight:600;">' + devisFormatEUR(r.montantVisites) + '</td></tr>';
-  var ligneCissct = (p.cat === 1) ? '<tr><td style="padding:3px 6px;">CISSCT — présidence/réunion/secrétariat</td><td></td>'
-    + '<td style="padding:3px 6px;text-align:right;font-weight:600;">' + devisFormatEUR(r.montantCissct) + '</td></tr>' : '';
-  var ligneDeplacement = '<tr><td style="padding:3px 6px;">Frais de déplacements (forfait)</td><td></td>'
-    + '<td style="padding:3px 6px;text-align:right;font-weight:600;">' + devisFormatEUR(r.montantDeplacement) + '</td></tr>';
+  var lignesConception = devisPostesConception().map(devisLigneHtml).join('');
+  var lignesReal = r.lignesRealisation.map(devisLigneHtml).join('');
   var echeancierTxt = devisTexteEcheancier(r);
   zone.innerHTML = '<div style="background:var(--blue-xl,#eff6ff);border-radius:8px;padding:12px;font-size:13px;">'
-    + '<div style="font-weight:700;color:var(--blue-dark);margin-bottom:6px;">Phase Conception — forfait : ' + devisFormatEUR(r.totalConception) + '</div>'
+    + '<div style="font-weight:700;color:var(--blue-dark);margin-bottom:4px;">Phase Conception</div>'
+    + '<table style="width:100%;border-collapse:collapse;">' + DEVIS_ENTETE_HTML + lignesConception + '</table>'
+    + '<div style="display:flex;justify-content:space-between;margin-top:4px;"><span>Total Phase Conception</span><strong>' + devisFormatEUR(r.totalConception) + '</strong></div>'
     + '<div style="font-weight:700;color:var(--blue-dark);margin:10px 0 4px;">Phase Réalisation</div>'
-    + '<table style="width:100%;border-collapse:collapse;">' + lignesFixes + ligneVisites + ligneCissct + ligneDeplacement + '</table>'
+    + '<table style="width:100%;border-collapse:collapse;">' + DEVIS_ENTETE_HTML + lignesReal + '</table>'
     + '<div style="display:flex;justify-content:space-between;margin-top:8px;"><span>Total Phase Réalisation</span><strong>' + devisFormatEUR(r.totalRealisation) + '</strong></div>'
     + '<hr style="margin:8px 0;border:none;border-top:1px solid #cbd5e1;">'
     + '<div style="display:flex;justify-content:space-between;font-size:15px;"><span>Net à payer</span><strong>' + devisFormatEUR(r.netAPayer) + '</strong></div>'
@@ -9707,60 +9820,107 @@ function genererDevisDocument() {
   var today = new Date().toLocaleDateString('fr-FR');
 
   var body = '';
+  // En-tete emetteur : logo (fourni par Alain, rId10) + coordonnees.
+  body += wTableSansBordure([[
+    {text:'', xml: wImageCentree(DEVIS_LOGO_B64, DEVIS_LOGO_CX, DEVIS_LOGO_CY, 10)},
+    {paras:[
+      {text: DEVIS_EMETTEUR.nom.replace('CSPS17 — ', ''), b:true},
+      DEVIS_EMETTEUR.adresse + ' — Tél. ' + DEVIS_EMETTEUR.tel + ' — ' + DEVIS_EMETTEUR.mail,
+      'SIRET ' + DEVIS_EMETTEUR.siret
+    ]}
+  ]], [2200, 7200]);
   body += wP('DÉCOMPOSITION FINANCIÈRE', {b:true, sz:32, align:'center', spacing:40, title:true});
-  body += wP('Mission de Coordination S.P.S.', {b:true, sz:24, align:'center', spacing:80, color:'2E75B6', title:true});
-  body += wP('Établi le : ' + today, {sz:18, align:'center', spacing:160, color:'64748b'});
-  body += wSep();
-  if (c.nom) body += wFL('Opération', c.nom);
+  body += wP('Mission de Coordination S.P.S.', {b:true, sz:24, align:'center', spacing:120, color:'2E75B6', title:true});
+  if (c.nom) {
+    body += '<w:p><w:pPr><w:tabs><w:tab w:val="right" w:pos="9000"/></w:tabs><w:spacing w:after="60"/></w:pPr>'
+      + '<w:r><w:rPr><w:b/><w:sz w:val="20"/></w:rPr><w:t xml:space="preserve">Opération : </w:t></w:r>'
+      + '<w:r><w:rPr><w:sz w:val="20"/></w:rPr><w:t xml:space="preserve">' + escX(c.nom) + '</w:t></w:r>'
+      + '<w:r><w:tab/></w:r>'
+      + '<w:r><w:rPr><w:sz w:val="18"/><w:color w:val="64748b"/></w:rPr><w:t xml:space="preserve">Établi le : ' + today + '</w:t></w:r></w:p>';
+  } else {
+    body += wFL('Établi le', today);
+  }
   if (c.adresse) body += wFL('Adresse du chantier', c.adresse);
-  body += wFL('Catégorie de l\'opération', p.cat ? ('Catégorie ' + p.cat) : 'à définir');
+  function devisLigneDouble(label1, val1, label2, val2) {
+    return '<w:p><w:pPr><w:tabs><w:tab w:val="right" w:pos="9000"/></w:tabs><w:spacing w:after="60"/></w:pPr>'
+      + '<w:r><w:rPr><w:b/><w:sz w:val="20"/></w:rPr><w:t xml:space="preserve">' + escX(label1 + ' : ') + '</w:t></w:r>'
+      + '<w:r><w:rPr><w:sz w:val="20"/></w:rPr><w:t xml:space="preserve">' + escX(val1 || '—') + '</w:t></w:r>'
+      + '<w:r><w:tab/></w:r>'
+      + '<w:r><w:rPr><w:b/><w:sz w:val="20"/></w:rPr><w:t xml:space="preserve">' + escX(label2 + ' : ') + '</w:t></w:r>'
+      + '<w:r><w:rPr><w:sz w:val="20"/></w:rPr><w:t xml:space="preserve">' + escX(val2 || '—') + '</w:t></w:r></w:p>';
+  }
+  body += devisLigneDouble(
+    'Maître d\'ouvrage', data.moa && data.moa.nom ? (data.moa.nom + (data.moa.adresse ? ' — ' + data.moa.adresse : '')) : '',
+    'Catégorie de l\'opération', p.cat ? ('Catégorie ' + p.cat) : 'à définir'
+  );
   if (data.cspsr && data.cspsr.nom) body += wFL('Coordonnateur S.P.S.', data.cspsr.nom);
   else if (data.cspsc && data.cspsc.nom) body += wFL('Coordonnateur S.P.S.', data.cspsc.nom);
 
+  // Ligne de tableau Word a 5 colonnes, memes intitules que le tableau
+  // papier de Fred -- partagee Conception/Realisation.
+  function devisLigneDocx(l) {
+    return [
+      l.libelle,
+      String(l.vacation),
+      (typeof l.heures === 'number') ? (Math.round(l.heures*100)/100) + ' h' : String(l.heures),
+      l.taux ? (devisFormatEUR(l.taux) + '/h') : '—',
+      devisFormatEUR(l.montant)
+    ];
+  }
+  var ENTETES_DEVIS = ['Poste', 'Vacation', 'Heures', 'Taux', 'Montant'];
+  var LARGEURS_DEVIS = [3600, 1200, 1400, 1400, 1800];
+
   body += wH('Phase Conception');
-  var lignesConception = devisPostesConception().map(function(l){
-    return [l.libelle, l.heures!=null ? (l.heures+' h') : '—', devisFormatEUR(l.montant)];
-  });
-  lignesConception.push([{text:'Total Phase Conception', b:true}, {text:'12 h', b:true}, {text:devisFormatEUR(r.totalConception), b:true}]);
-  body += wTable(['Poste', 'Heures', 'Montant'], lignesConception, [5200, 1800, 2000]);
+  var lignesConception = devisPostesConception().map(devisLigneDocx);
+  lignesConception.push([{text:'Total Phase Conception', b:true}, '', {text:'12 h', b:true}, '', {text:devisFormatEUR(r.totalConception), b:true}]);
+  body += wTableCompact(ENTETES_DEVIS, lignesConception, LARGEURS_DEVIS);
 
   body += wH('Phase Réalisation');
-  var lignesRealisation = r.postesRealisationFixes.map(function(l){
-    return [l.libelle, l.heures + ' h', devisFormatEUR(l.montant)];
-  });
-  lignesRealisation.push(['Visites de chantier, vérification des mesures du PGC, réunion de chantier (' + p.dureeMois + ' mois × ' + p.visitesParMois + '/mois × 2,5h)', (Math.round(r.heuresVisites*100)/100) + ' h', devisFormatEUR(r.montantVisites)]);
-  if (p.cat === 1) lignesRealisation.push(['Présidence, réunion et secrétariat du CISSCT', '—', devisFormatEUR(r.montantCissct)]);
-  lignesRealisation.push(['Frais de déplacements', 'Forfait', devisFormatEUR(r.montantDeplacement)]);
-  lignesRealisation.push([{text:'Total Phase Réalisation', b:true}, {text:'', b:true}, {text:devisFormatEUR(r.totalRealisation), b:true}]);
-  body += wTable(['Poste', 'Heures', 'Montant'], lignesRealisation, [5200, 1800, 2000]);
+  var lignesRealDocx = r.lignesRealisation.map(devisLigneDocx);
+  lignesRealDocx.push([{text:'Total Phase Réalisation', b:true}, '', '', '', {text:devisFormatEUR(r.totalRealisation), b:true}]);
+  body += wTableCompact(ENTETES_DEVIS, lignesRealDocx, LARGEURS_DEVIS);
 
-  body += wSep();
-  body += wP('Net à payer : ' + devisFormatEUR(r.netAPayer), {b:true, sz:24, spacing:40});
-  body += wP(DEVIS_MENTION_TVA, {sz:18, spacing:160, color:'64748b'});
+  body += wP('Net à payer : ' + devisFormatEUR(r.netAPayer), {b:true, sz:24, spacing:20});
+  body += wP(DEVIS_MENTION_TVA, {sz:18, spacing:120, color:'64748b'});
 
-  body += wH('Échéancier');
-  body += wP(devisTexteEcheancier(r), {sz:20, spacing:120});
+  body += '<w:p><w:pPr><w:keepNext/><w:spacing w:after="100"/></w:pPr><w:r><w:rPr><w:b/><w:sz w:val="28"/></w:rPr><w:t xml:space="preserve">Échéancier</w:t></w:r></w:p>';
+  body += wP(devisTexteEcheancier(r), {sz:20, spacing:160});
+
+  // Bloc signature (tampon d'Alain, rId11 -- meme image que les IC) -- plus
+  // de trait bleu avant, il n'apportait rien.
+  body += wTableUnique([
+    {text: DEVIS_EMETTEUR.nom + '   Le ' + today, b:true, xml: wImageCentree(TAMPON_CSPS_DATAURL, 2700000, 1525000, 11)},
+    {text: '"Bon pour accord', paras:['le client', 'le ___ / ___ / ______']}
+  ], [4800, 4800]);
+  body += '<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/></w:pPr><w:r><w:rPr><w:sz w:val="2"/></w:rPr></w:r></w:p>'; // evite une 2e page vide (tbl ne peut pas etre le dernier element avant sectPr), hauteur quasi nulle
 
   var doc='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
     +'<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body>'
     +body
-    +'<w:sectPr><w:footerReference w:type="default" r:id="rId3"/><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134"/></w:sectPr>'
+    +'<w:sectPr><w:footerReference w:type="default" r:id="rId3"/><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="720" w:right="720" w:bottom="720" w:left="720"/></w:sectPr>'
     +'</w:body></w:document>';
-  var ct='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/><Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/></Types>';
+  var ct='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="jpg" ContentType="image/jpeg"/><Default Extension="png" ContentType="image/png"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/><Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/></Types>';
   var rels='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>';
   var stylesXml='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:lang w:val="fr-FR" w:eastAsia="fr-FR" w:bidi="ar-SA"/></w:rPr></w:rPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style></w:styles>';
-  var relsDoc='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings" Target="settings.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/></Relationships>';
+  // rId10 = logo (en-tete), rId11 = tampon (signature) -- images ajoutees
+  // comme parties du zip juste apres (word/media/...).
+  var relsDoc='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings" Target="settings.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/><Relationship Id="rId10" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/logo10.jpg"/><Relationship Id="rId11" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/tampon11.png"/></Relationships>';
   var settingsXml='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:settings xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:proofState w:spelling="dirty" w:grammar="dirty"/></w:settings>';
   var enc=new TextEncoder();
-  var zip=zipStore([
+  var logoBytes = _devisImgBytes(DEVIS_LOGO_B64);
+  var tamponBytes = _devisImgBytes(TAMPON_CSPS_DATAURL);
+  var partsZip = [
     {name:'[Content_Types].xml',bytes:enc.encode(ct)},
     {name:'_rels/.rels',bytes:enc.encode(rels)},
     {name:'word/document.xml',bytes:enc.encode(doc)},
     {name:'word/styles.xml',bytes:enc.encode(stylesXml)},
     {name:'word/settings.xml',bytes:enc.encode(settingsXml)},
-    {name:'word/footer1.xml',bytes:enc.encode(_footerXmlPagination())},
+    {name:'word/footer1.xml',bytes:enc.encode(_footerXmlDevis())},
     {name:'word/_rels/document.xml.rels',bytes:enc.encode(relsDoc)}
-  ]);
+  ];
+  if (logoBytes) partsZip.push({name:'word/media/logo10.jpg', bytes: logoBytes});
+  if (tamponBytes) partsZip.push({name:'word/media/tampon11.png', bytes: tamponBytes});
+  var zip=zipStore(partsZip);
   var out = new Blob([zip], {type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'});
   var blobUrl = URL.createObjectURL(out);
   var a = document.createElement('a');
