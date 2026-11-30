@@ -6799,7 +6799,7 @@ function renderDocsGrid() {
     // DEVIS ajoute ici (30/11, demande d'Alain) : le chiffrage de la mission
     // se fait au tout debut, avant ou au demarrage du chantier -- comme le
     // reste de la section Conception.
-    { titre: 'Conception', couleur: '#1e40af', fond: '#eff6ff', pieces: ['CONTRAT', 'PGC', 'DIAG', 'CONTRAINTES', 'PLANS', 'CBT'], docs: ['DP', 'PGCR', 'PGC3R', 'DIF', 'PV-PC', 'DEVIS'] },
+    { titre: 'Conception', couleur: '#1e40af', fond: '#eff6ff', pieces: ['CONTRAT', 'PGC', 'DIAG', 'CONTRAINTES', 'PLANS', 'CBT'], docs: ['DP', 'PGCR', 'PGC3R', 'DIF', 'PV-PC', 'DEVIS', 'CONVENTION'] },
     { titre: 'R\u00e9alisation', couleur: '#166534', fond: '#f0fdf4', pieces: ['ICR', 'PLAN', 'PPSPS', 'CRMOA'], docs: ['RJC', 'FIC', 'IC', 'PPP', 'HARMOP', 'VIS', 'OBS', 'DGI', 'RCO', 'RFM'] },
     { titre: 'CISSCT', couleur: '#7c2d12', fond: '#fff7ed', pieces: [], docs: ['CISSCT-RI', 'CISSCT-CONV', 'CISSCT-CR'] },
     { titre: 'DIUO', couleur: '#4c1d95', fond: '#f5f3ff', pieces: [], docs: ['DIUO', 'PV-DIUO'] }
@@ -8103,9 +8103,11 @@ function wTableUnique(cells, widths, trHeight){
     return {text:c.text, sub:c.sub, paras:c.paras, w:widths[i], sz:16, b:c.b, color:c.color, xml:c.xml};
   });
   var body = wTblRow(cellsCfg);
-  if (trHeight) {
-    body = body.replace('<w:tr>', '<w:tr><w:trPr><w:trHeight w:val="'+trHeight+'" w:hRule="atLeast"/></w:trPr>');
-  }
+  // cantSplit (30/11, demande d'Alain) : une case signature ne doit jamais se
+  // couper au milieu entre deux pages -- si elle ne tient pas entierement,
+  // Word la bascule en bloc sur la page suivante plutot que de la scinder.
+  var trPr = '<w:trPr><w:cantSplit/>' + (trHeight ? '<w:trHeight w:val="'+trHeight+'" w:hRule="atLeast"/>' : '') + '</w:trPr>';
+  body = body.replace('<w:tr>', '<w:tr>' + trPr);
   return '<w:tbl><w:tblPr><w:tblW w:w="'+totalTbl+'" w:type="dxa"/><w:tblBorders>'
     +'<w:top w:val="single" w:sz="4" w:color="999999"/><w:left w:val="single" w:sz="4" w:color="999999"/>'
     +'<w:bottom w:val="single" w:sz="4" w:color="999999"/><w:right w:val="single" w:sz="4" w:color="999999"/>'
@@ -9554,6 +9556,32 @@ function _footerXmlDevis(){
     + '</w:p></w:ftr>';
 }
 
+// Pied de page specifique a la Convention SPS (30/11, demande d'Alain, sur
+// modele de Fred) : contrairement au devis (simple coordonnees+pagination),
+// un contrat se paraphe page par page -- ligne dediee avec un blanc pour
+// chaque partie, sur le modele exact des conventions Auray/St-Mars-la-Briere.
+function _footerXmlConvention(){
+  var rpr = '<w:rPr><w:sz w:val="14"/><w:color w:val="94a3b8"/></w:rPr>';
+  return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+    + '<w:ftr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+    + '<w:p><w:pPr><w:jc w:val="center"/>' + rpr + '</w:pPr>'
+    + '<w:r>' + rpr + '<w:t xml:space="preserve">' + DEVIS_EMETTEUR.nom + ' — ' + DEVIS_EMETTEUR.adresse + ' — SIRET ' + DEVIS_EMETTEUR.siret + ' — ' + DEVIS_EMETTEUR.tel + ' — ' + DEVIS_EMETTEUR.mail + '</w:t></w:r></w:p>'
+    + '<w:p><w:pPr><w:jc w:val="center"/>' + rpr + '</w:pPr>'
+    + '<w:r>' + rpr + '<w:t xml:space="preserve">Paraphe Maître d\'ouvrage : _______________          Paraphe Coordonnateur : _______________          Page </w:t></w:r>'
+    + '<w:r>' + rpr + '<w:fldChar w:fldCharType="begin"/></w:r>'
+    + '<w:r>' + rpr + '<w:instrText xml:space="preserve"> PAGE </w:instrText></w:r>'
+    + '<w:r>' + rpr + '<w:fldChar w:fldCharType="separate"/></w:r>'
+    + '<w:r>' + rpr + '<w:t>1</w:t></w:r>'
+    + '<w:r>' + rpr + '<w:fldChar w:fldCharType="end"/></w:r>'
+    + '<w:r>' + rpr + '<w:t xml:space="preserve"> / </w:t></w:r>'
+    + '<w:r>' + rpr + '<w:fldChar w:fldCharType="begin"/></w:r>'
+    + '<w:r>' + rpr + '<w:instrText xml:space="preserve"> NUMPAGES </w:instrText></w:r>'
+    + '<w:r>' + rpr + '<w:fldChar w:fldCharType="separate"/></w:r>'
+    + '<w:r>' + rpr + '<w:t>1</w:t></w:r>'
+    + '<w:r>' + rpr + '<w:fldChar w:fldCharType="end"/></w:r>'
+    + '</w:p></w:ftr>';
+}
+
 // Poste conception : {libelle, heures, montant} -- montants forfaitaires fixes
 // (reunion MOA/MOE facturee en forfait a 200 EUR, sans heures associees).
 function devisPostesConception() {
@@ -9934,6 +9962,14 @@ function genererDevisDocument() {
   document.body.appendChild(a); a.click();
   setTimeout(function(){ document.body.removeChild(a); URL.revokeObjectURL(blobUrl); }, 1000);
 
+  // Sauvegarde des parametres EXACTS retenus pour ce devis (30/11, demande
+  // d'Alain) : la Convention, qui depend du meme chiffrage, doit reprendre
+  // ces valeurs telles quelles plutot que de redeviner des defauts a partir
+  // de la fiche Chantier -- sinon les deux documents peuvent se desynchroniser
+  // des qu'Alain ajuste un champ de la calculette (nb sous-traitants, forfait
+  // deplacement, CISSCT...).
+  affaire.devisParams = r.params;
+  affaire.devisDate = now.toISOString().slice(0,10);
   if (!affaire.rjc) affaire.rjc = [];
   affaire.rjc.push({
     id: 'rjc-'+Date.now(),
@@ -9968,17 +10004,30 @@ function genererConventionNatif(ref) {
   if (!affaire) { showToast('Sauvegardez d\'abord l\'affaire', 'error'); return; }
   var data = collectFormData();
 
+  // La Convention depend du meme chiffrage que le devis (30/11, demande
+  // d'Alain) : si un devis a deja ete genere pour cette affaire, on reprend
+  // TELS QUELS les parametres qu'il a retenus (affaire.devisParams, pose a la
+  // generation du devis) plutot que de redeviner des defauts independants a
+  // partir de la fiche Chantier -- sinon les deux documents peuvent afficher
+  // des nombres de mois/lots differents pour la meme mission.
+  var dp = affaire.devisParams;
   var entreprisesPrincipales = (data.entreprises || []).filter(function(e){ return e.type === 'principale' && e.nom; });
-  var nbCBTDefaut = entreprisesPrincipales.length || parseInt(data.chantier.nbEnt, 10) || '';
+  var nbCBTDefaut = dp ? dp.nbCBT : (entreprisesPrincipales.length || parseInt(data.chantier.nbEnt, 10) || '');
   var dureeMatch = String(data.chantier.duree || '').match(/(\d+(?:[.,]\d+)?)/);
-  var dureeDefaut = dureeMatch ? dureeMatch[1].replace(',', '.') : '';
-  var catDefaut = data.cat || affaire.cat || '';
-  var nbSousTraitantsDefaut = nbCBTDefaut ? Math.round(nbCBTDefaut * 0.4) : '';
-  var visitesParMoisDefaut = 3;
+  var dureeDefaut = dp ? dp.dureeMois : (dureeMatch ? dureeMatch[1].replace(',', '.') : '');
+  var catDefaut = dp ? dp.cat : (data.cat || affaire.cat || '');
+  var nbSousTraitantsDefaut = dp ? dp.nbSousTraitants : (nbCBTDefaut ? Math.round(nbCBTDefaut * 0.4) : '');
+  var visitesParMoisDefaut = dp ? dp.visitesParMois : 3;
+  var cisscDefaut = dp ? (dp.montantCissct || 0) : 0;
+  var deplacementDefaut = dp ? dp.deplacementForfait : DEVIS_DEPLACEMENT_FORFAIT_DEFAUT;
   var pouvoirArretDefaut = data.moa.pouvoirArret || '';
 
+  var noteSource = dp
+    ? '<p style="margin-bottom:14px;padding:8px 12px;background:#f0fdf4;border-left:3px solid #16a34a;border-radius:4px;font-size:13px;">Valeurs reprises du devis généré le ' + formatDateFR(affaire.devisDate) + ' pour cette affaire — modifiez-les ci-dessous si besoin, mais pensez à régénérer le devis pour rester cohérent.</p>'
+    : '<p style="margin-bottom:14px;padding:8px 12px;background:#fffbeb;border-left:3px solid #f59e0b;border-radius:4px;font-size:13px;">Aucun devis généré pour cette affaire — valeurs estimées à partir de la fiche Chantier, à vérifier.</p>';
+
   var html = ''
-    + '<p style="margin-bottom:14px;">Mêmes hypothèses que la calculette de devis (les totaux de l\'article 3 — Rémunération — s\'appuient dessus), plus les options propres à la convention.</p>'
+    + noteSource
     + '<div class="form-row">'
     +   '<div class="field"><label>Catégorie de l\'opération</label>'
     +     '<select id="devis-cat" onchange="devisRecalculer()">'
@@ -9994,10 +10043,10 @@ function genererConventionNatif(ref) {
     + '</div>'
     + '<div class="form-row">'
     +   '<div class="field"><label>Visites de chantier / mois</label><input type="number" id="devis-visites-par-mois" min="0" step="0.5" value="' + visitesParMoisDefaut + '" oninput="devisDefautsDependants(); devisRecalculer();"></div>'
-    +   '<div class="field" id="devis-champ-cissct" style="' + (catDefaut===1?'':'display:none;') + '"><label>CISSCT — présidence/réunion/secrétariat (EUR)</label><input type="number" id="devis-cissct" min="0" step="1" value="0" oninput="devisRecalculer()"></div>'
+    +   '<div class="field" id="devis-champ-cissct" style="' + (catDefaut===1?'':'display:none;') + '"><label>CISSCT — présidence/réunion/secrétariat (EUR)</label><input type="number" id="devis-cissct" min="0" step="1" value="' + cisscDefaut + '" oninput="devisRecalculer()"></div>'
     + '</div>'
     + '<div class="form-row">'
-    +   '<div class="field"><label>Frais de déplacement — forfait (EUR)</label><input type="number" id="devis-deplacement-forfait" min="0" step="10" value="' + DEVIS_DEPLACEMENT_FORFAIT_DEFAUT + '" oninput="devisRecalculer()"></div>'
+    +   '<div class="field"><label>Frais de déplacement — forfait (EUR)</label><input type="number" id="devis-deplacement-forfait" min="0" step="10" value="' + deplacementDefaut + '" oninput="devisRecalculer()"></div>'
     + '</div>'
     + '<div id="devis-calc-resultat" style="margin-top:10px;"></div>'
     + '<hr style="margin:16px 0;border:none;border-top:1px solid #e2e8f0;">'
@@ -10053,8 +10102,7 @@ function conventionTexteAutorite(pouvoirOui) {
   if (pouvoirOui) {
     return 'En cas de danger grave et imminent constaté dans l\'exercice de sa mission, le Coordonnateur est habilité à '
       + 'demander directement aux intervenants concernés l\'arrêt du poste de travail dangereux et la mise en œuvre des '
-      + 'mesures nécessaires pour supprimer le danger. Il peut également exclure du chantier toute entreprise non agréée '
-      + 'par le Maître d\'ouvrage. Ces décisions sont consignées au registre-journal et portées sans délai à la '
+      + 'mesures nécessaires pour supprimer le danger. Cette décision est consignée au registre-journal et portée sans délai à la '
       + 'connaissance du Maître d\'ouvrage.';
   }
   return 'En cas de danger grave et imminent constaté dans l\'exercice de sa mission, le Coordonnateur en avertit '
@@ -10129,12 +10177,12 @@ function genererConventionDocument() {
     + 'conformément à l\'article R. 4532-20 du Code du travail. Elle s\'exerce sous la responsabilité du Maître '
     + 'd\'ouvrage.', {sz:18, spacing:120});
   body += wH2('1.1 — Caractéristiques de l\'opération');
-  if (c.adresse) body += wFL('Adresse du chantier', c.adresse);
-  if (c.nature) body += wFL('Nature de l\'opération', c.nature);
-  body += wFL('Entreprises présumées (y compris sous-traitantes)', p.nbCBT ? (p.nbCBT + ' au plus') : 'à préciser');
-  if (c.debut) body += wFL('Date présumée de début des travaux', c.debut);
-  body += wFL('Délai prévisionnel d\'exécution', p.dureeMois ? (p.dureeMois + ' mois') : 'à préciser');
-  if (c.montant) body += wFL('Montant prévisionnel des travaux', c.montant);
+  body += wFL('Adresse du chantier', c.adresse || 'à compléter');
+  body += wFL('Nature de l\'opération', c.nature || 'à compléter');
+  body += wFL('Entreprises présumées (y compris sous-traitantes)', p.nbCBT ? (p.nbCBT + ' au plus') : 'à compléter');
+  body += wFL('Date présumée de début des travaux', c.debut || 'à compléter');
+  body += wFL('Délai prévisionnel d\'exécution', p.dureeMois ? (p.dureeMois + ' mois') : 'à compléter');
+  body += wFL('Montant prévisionnel des travaux', c.montant || 'à compléter');
   body += wFL('Étendue de la mission', 'Ensemble du projet — phases conception et réalisation');
   body += wH2('1.2 — Catégorie de l\'opération');
   body += wP(conventionTexteCategorie(p.cat), {sz:18, spacing:120});
@@ -10164,12 +10212,14 @@ function genererConventionDocument() {
     + 'mission vis-à-vis de l\'ensemble des intervenants (maîtrise d\'œuvre, entreprises, travailleurs indépendants). Il '
     + 's\'engage à faire figurer ces dispositions dans les contrats conclus avec ces intervenants.', {sz:18, spacing:120});
   body += wP(conventionTexteAutorite(pouvoirOui), {sz:18, spacing:120, b:true});
+  body += wP('De plus, le Coordonnateur est autorisé à exclure du chantier toute entreprise non agréée par le Maître '
+    + 'd\'ouvrage.', {sz:18, spacing:120});
   body += wP('À cet effet, le Maître d\'ouvrage, outre le respect de la réglementation applicable à la coordination SPS, '
     + 'signe et diffuse aux intervenants concernés les « Modalités de coopération » figurant en annexe 2.', {sz:18, spacing:120});
 
   body += wH('Article 3 — Rémunération');
   body += wP('Les honoraires et frais afférents à la mission du Coordonnateur, détaillés à l\'article 2 ci-dessus, sont à '
-    + 'la charge du Maître d\'ouvrage. Ils sont fixés forfaitairement à ' + devisFormatEUR(r.netAPayer) + '.', {sz:18, spacing:80});
+    + 'la charge du Maître d\'ouvrage. Ils sont fixés forfaitairement, conformément au devis joint en annexe 1, à ' + devisFormatEUR(r.netAPayer) + '.', {sz:18, spacing:80});
   body += wP(DEVIS_MENTION_TVA, {sz:16, spacing:120, color:'64748b'});
   body += wP(devisTexteEcheancier(r), {sz:18, spacing:120});
   body += wP('Les factures sont émises par le Coordonnateur en direction du Maître d\'ouvrage.', {sz:18, spacing:120});
@@ -10182,8 +10232,13 @@ function genererConventionDocument() {
   body += wLi('Une indemnité forfaitaire pour frais de recouvrement de 40 € est due de plein droit (article D. 441-5 du Code de commerce).');
   body += wLi('À titre de clause pénale, en cas de retard de paiement de plus de 30 jours après la date figurant sur la facture, une pénalité supplémentaire de 20 % des sommes impayées est due (article 1231-5 du Code civil).');
   body += wP('Le non-paiement de tout ou partie d\'une échéance entraîne de plein droit l\'exigibilité immédiate de '
-    + 'l\'intégralité des sommes dues.', {sz:18, spacing:120});
-  body += wH2('4.2 — Caractère inconditionnel du paiement');
+    + 'l\'intégralité des sommes dues. En cas d\'impayés antérieurs ou de dégradation du crédit du Maître d\'ouvrage, '
+    + 'le Coordonnateur peut modifier les délais de paiement et exiger le paiement des prestations avant leur '
+    + 'exécution, dans l\'attente d\'une garantie bancaire suffisante.', {sz:18, spacing:120});
+  body += wH2('4.2 — Dettes du Maître d\'ouvrage');
+  body += wP('Quelle que soit la forme juridique du Maître d\'ouvrage et sauf réglementation contraire, le Maître '
+    + 'd\'ouvrage, personne physique ou morale, ainsi que ses associés répondent solidairement des sommes dues.', {sz:18, spacing:120});
+  body += wH2('4.3 — Caractère inconditionnel du paiement');
   body += wP('L\'obligation de payer les honoraires et frais du Coordonnateur est inconditionnelle. Le paiement ne peut '
     + 'être différé en raison d\'une divergence sur un avis technique exprimé par le Coordonnateur, ni d\'un différend '
     + 'entre le Maître d\'ouvrage et les maîtres d\'œuvre, ingénieurs ou entrepreneurs, ou entre plusieurs de ces '
@@ -10206,14 +10261,18 @@ function genererConventionDocument() {
   body += wP('En cas de recours contre le permis de construire, les parties se rapprochent pour définir par avenant les '
     + 'conditions de poursuite de la mission. Les prestations déjà réalisées restent dues.', {sz:18, spacing:120});
 
+  body += '<w:p><w:r><w:br w:type="page"/></w:r></w:p>';
   body += wH('Article 6 — Suspension et résiliation');
   body += wP('En cas de défaut de paiement d\'honoraires échus, le Coordonnateur peut suspendre sa mission. Il notifie '
     + 'sa décision au Maître d\'ouvrage par lettre recommandée avec accusé de réception. Lui sont alors dus les '
     + 'honoraires et frais correspondant aux prestations fournies et en cours, majorés de 50 %.', {sz:18, spacing:120});
   body += wP('Le Coordonnateur informe le Maître d\'ouvrage que la suspension de la mission de coordination ne le '
     + 'libère pas de ses obligations au titre des articles L. 4531-1 et suivants du Code du travail, et qu\'il lui '
-    + 'appartient de pourvoir sans délai à son remplacement. En cas de suspension ou de résiliation, quelle qu\'en soit '
-    + 'la cause, les sommes déjà perçues par le Coordonnateur lui restent acquises.', {sz:18, spacing:120});
+    + 'appartient de pourvoir sans délai à son remplacement.', {sz:18, spacing:120});
+  body += wP('L\'ouverture d\'une procédure de sauvegarde, de redressement ou de liquidation judiciaire à l\'encontre '
+    + 'du Maître d\'ouvrage peut, dans le respect des dispositions légales en vigueur, être considérée par le '
+    + 'Coordonnateur comme un motif de résiliation de plein droit. En cas de suspension ou de résiliation, quelle '
+    + 'qu\'en soit la cause, les sommes déjà perçues par le Coordonnateur lui restent acquises.', {sz:18, spacing:120});
 
   body += wH('Article 7 — Documents contractuels et acceptation');
   body += wP('La présente convention et ses annexes expriment l\'intégralité des engagements des parties. Elles '
@@ -10224,7 +10283,7 @@ function genererConventionDocument() {
   body += wTableUnique([
     {text: 'Le Maître d\'ouvrage', b:true, paras:['Mention « Bon pour accord »', 'Cachet et signature']},
     {text: DEVIS_EMETTEUR.nom.replace('CSPS17 — ', '') + '   Le ' + today, b:true, xml: wImageCentree(TAMPON_CSPS_DATAURL, 2700000, 1525000, 11)}
-  ], [4800, 4800]);
+  ], [4800, 4800], 3600);
   body += '<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/></w:pPr><w:r><w:rPr><w:sz w:val="2"/></w:rPr></w:r></w:p>';
 
   body += wH('Annexe 1 — Devis validé');
@@ -10234,15 +10293,34 @@ function genererConventionDocument() {
   body += wP('Entre le Maître d\'ouvrage et le Coordonnateur, il est convenu de ce qui suit. Le Maître d\'ouvrage fait '
     + 'figurer ces modalités dans le contrat du Maître d\'œuvre (article R. 4532-6 du Code du travail).', {sz:18, spacing:120});
   body += wH2('1. Phase conception');
+  body += wP('Avant-projet sommaire (APS)', {b:true, sz:18, spacing:60});
   body += wLi('Le Maître d\'œuvre transmet ses documents graphiques, le relevé topographique, le plan masse et sa notice descriptive dès leur établissement, et au plus tard 12 jours avant la réunion de travail.');
   body += wLi('Le Coordonnateur recense les points à traiter, formule des propositions et adresse une note de synthèse au Maître d\'œuvre et au Maître d\'ouvrage au plus tard 4 jours avant la réunion.');
-  body += wLi('Le Coordonnateur établit le PGC SPS, ouvre le DIUO et le registre-journal. Le Maître d\'ouvrage adresse la déclaration préalable et en transmet une copie au Coordonnateur.');
+  body += wLi('Réunion de travail de coordination SPS (Maître d\'ouvrage, Maître d\'œuvre, Coordonnateur, et le cas échéant économiste, contrôleur technique) : les propositions sont examinées et les solutions retenues sont validées par le Maître d\'ouvrage.');
+  body += wLi('Le Coordonnateur établit et diffuse le compte rendu.');
+  body += wP('Avant-projet définitif (APD) — Dossier de permis de construire', {b:true, sz:18, spacing:60});
+  body += wLi('Le Maître d\'œuvre transmet ses documents graphiques et techniques, sa notice explicative et descriptive et le planning prévisionnel dès leur établissement.');
+  body += wLi('Le Coordonnateur reçoit l\'étude géotechnique et le rapport initial du contrôleur technique.');
+  body += wLi('Le Coordonnateur adresse sa note de synthèse 4 jours avant la réunion de travail ; les solutions retenues sont validées par le Maître d\'ouvrage.');
+  body += wLi('Le Coordonnateur établit le PGC SPS et ouvre le DIUO et le registre-journal.');
+  body += wLi('Le Maître d\'ouvrage adresse la déclaration préalable et en transmet une copie au Coordonnateur.');
+  body += wP('Dossier de consultation des entreprises (DCE)', {b:true, sz:18, spacing:60});
   body += wLi('Le Maître d\'œuvre finalise le DCE en veillant à sa cohérence avec le PGC SPS, qui y est joint.');
+  body += wP('Choix des entreprises', {b:true, sz:18, spacing:60});
+  body += wLi('Dans le cadre de l\'assistance à la passation des contrats de travaux, le Maître d\'œuvre vérifie que les mesures prévues au PGC SPS sont intégrées aux offres. En cas de doute, il sollicite l\'avis du Coordonnateur ; cet avis est obligatoire en cas de variante proposée par une entreprise.');
   body += wH2('2. Phase réalisation');
-  body += wLi('Le Maître d\'œuvre communique au Coordonnateur le nom des entreprises retenues et leurs dates d\'intervention, ainsi que l\'identité des sous-traitants et prestataires concourant à l\'opération.');
-  body += wLi('Le Coordonnateur réalise les inspections communes et confirme au Maître d\'œuvre la réception des PPSPS, condition préalable au démarrage des travaux de chaque entreprise.');
-  body += wLi('Le Maître d\'œuvre adresse systématiquement au Coordonnateur les convocations aux réunions de chantier avec leur ordre du jour, puis les comptes rendus.');
-  body += wLi('Le Maître d\'œuvre et les entreprises transmettent au Coordonnateur les éléments nécessaires au DIUO. Le Coordonnateur remet le DIUO au Maître d\'ouvrage à la réception de l\'ouvrage.');
+  body += wP('Période de préparation', {b:true, sz:18, spacing:60});
+  body += wLi('Le Maître d\'œuvre communique au Coordonnateur le nom des entreprises retenues et leurs dates d\'intervention, périodes de préparation comprises, ainsi que l\'identité des sous-traitants et des prestataires concourant à l\'opération (maintenance, essais, services spécialisés).');
+  body += wLi('Le Coordonnateur vérifie la compatibilité des délais, réalise les inspections communes et confirme au Maître d\'œuvre la réception des PPSPS, condition préalable au démarrage des travaux de chaque entreprise.');
+  body += wLi('Lors de l\'harmonisation des PPSPS, le Coordonnateur sollicite l\'avis du Maître d\'œuvre pour tout aménagement important.');
+  body += wP('Période de travaux', {b:true, sz:18, spacing:60});
+  body += wLi('Le Maître d\'œuvre transmet au Coordonnateur toute information relative à l\'avancement ou modifiant le déroulement des travaux : changement de mode opératoire, recalage du planning ou du phasage en site occupé, modification d\'ouvrage, remplacement d\'entreprise. Le Coordonnateur formule ses observations par écrit (courriel ou courrier) sous 2 jours ouvrés, avec copie au Maître d\'ouvrage.');
+  body += wLi('Le Maître d\'œuvre adresse systématiquement au Coordonnateur les convocations aux réunions de chantier avec leur ordre du jour, puis les comptes rendus. Le Coordonnateur indique s\'il participe à la réunion.');
+  body += wLi('Lorsque le Coordonnateur constate un manquement lié à une situation de coactivité, il en informe le Maître d\'œuvre après être intervenu dans le cadre de sa mission, et le consigne au registre-journal.');
+  body += wLi('En cas de carence grave nécessitant l\'exécution de mesures d\'urgence par un tiers aux frais d\'une entreprise défaillante, le Coordonnateur demande au Maître d\'œuvre, puis lui confirme par écrit, d\'appliquer les procédures prévues au contrat de travaux de cette entreprise.');
+  body += wLi('Une copie du registre-journal est tenue à la disposition du Maître d\'œuvre sur le chantier.');
+  body += wP('Réception', {b:true, sz:18, spacing:60});
+  body += wLi('Le Maître d\'œuvre et les entreprises transmettent au Coordonnateur les éléments nécessaires au DIUO (plans d\'exécution, fiches techniques, notices). Le Coordonnateur remet le DIUO au Maître d\'ouvrage à la réception de l\'ouvrage.');
   body += wH2('3. Litiges');
   body += wP('En cas de difficulté dans l\'application des présentes modalités, la partie la plus diligente saisit le '
     + 'Maître d\'ouvrage, qui arbitre.', {sz:18, spacing:120});
@@ -10250,7 +10328,7 @@ function genererConventionDocument() {
   body += wTableUnique([
     {text: 'Le Maître d\'ouvrage', b:true, paras:['Signature et cachet']},
     {text: 'Le Coordonnateur', b:true, paras:['Signature']}
-  ], [4800, 4800]);
+  ], [4800, 4800], 3014);
   body += '<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/></w:pPr><w:r><w:rPr><w:sz w:val="2"/></w:rPr></w:r></w:p>';
 
   var doc='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
@@ -10272,7 +10350,7 @@ function genererConventionDocument() {
     {name:'word/document.xml',bytes:enc.encode(doc)},
     {name:'word/styles.xml',bytes:enc.encode(stylesXml)},
     {name:'word/settings.xml',bytes:enc.encode(settingsXml)},
-    {name:'word/footer1.xml',bytes:enc.encode(_footerXmlDevis())},
+    {name:'word/footer1.xml',bytes:enc.encode(_footerXmlConvention())},
     {name:'word/_rels/document.xml.rels',bytes:enc.encode(relsDoc)}
   ];
   if (logoBytes) partsZip.push({name:'word/media/logo10.jpg', bytes: logoBytes});
