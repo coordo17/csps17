@@ -3697,8 +3697,8 @@ function relireChantier() {
     // deposee par erreur sous DIAG) n'est pas retenu ici : on ne veut pas
     // qu'il soit pris, a tort, pour le rapport amiante ou plomb.
   });
-  if (diagAmiante && !faits.amiante.source) manques.push({ label: 'Amiante (diagnostic depose)', fichier: diagAmiante.fichierNom || diagAmiante.objet, fn: ouvrirFaitsAmiante });
-  if (diagPlomb && !faits.plomb.source) manques.push({ label: 'Plomb (diagnostic depose)', fichier: diagPlomb.fichierNom || diagPlomb.objet, fn: ouvrirFaitsPlomb });
+  if (diagAmiante && !faits.amiante.source) manques.push({ label: 'Amiante (diagnostic depose)', fichier: diagAmiante.fichierNom || diagAmiante.objet, fn: function () { relireDocumentAmianteAuto(diagAmiante); } });
+  if (diagPlomb && !faits.plomb.source) manques.push({ label: 'Plomb (diagnostic depose)', fichier: diagPlomb.fichierNom || diagPlomb.objet, fn: function () { relireDocumentPlombAuto(diagPlomb); } });
   var contr = dernierDoc('CONTRAINTES');
   if (contr && !faits.reseaux.source && !faits.contraintes.source) manques.push({ label: 'R\u00e9seaux / contraintes du site', fichier: contr.fichierNom || contr.objet, fn: ouvrirFaitsContraintes });
   var plan = dernierDoc('PLAN');
@@ -4843,6 +4843,53 @@ function enregistrerFaitsPlans(affaire, fichierNom, entryId) {
 // propositions a jour, fusionnees avec ce qui existe deja (jamais ecrase
 // sans relecture d'Alain). Utilise par "Relire le chantier" pour chaque
 // document pas encore marque comme lu (documentsLus).
+// 30/11 (demande d'Alain, "relire le chantier devrait arriver a tout
+// actualiser, il sert bien a ca ?") : jusqu'ici "Relire le chantier"
+// proposait bien l'amiante/le plomb comme manquants quand aucune fiche
+// n'etait jamais validee, mais rouvrait la fiche avec juste le NOM du
+// fichier (fn: ouvrirFaitsAmiante/ouvrirFaitsPlomb), jamais son contenu
+// relu -- la fiche restait donc toujours vide, le nouvel automatisme de
+// lecture du jour (repererPresenceAmiante/repererPresencePlomb) n'etait
+// jamais appele. Meme mecanique que relireDocumentCBTAuto ci-dessous : on
+// relit le fichier deja stocke (FichiersLocaux), jamais besoin de le
+// redeposer.
+async function relireDocumentAmianteAuto(entry) {
+  var proposition = null;
+  try {
+    if (!entry || !entry.fichierPath) throw new Error('fichier absent');
+    var donnee = await FichiersLocaux.lire(entry.fichierPath);
+    if (!donnee) throw new Error('fichier absent');
+    var blob = dataUrlVersBlob(donnee);
+    var file = new File([blob], entry.fichierNom || 'document.pdf', { type: entry.fichierType || blob.type });
+    var texte = await extraireTexteFichier(file);
+    if (texte && texte.replace(/\s/g, '').length >= 30) proposition = repererPresenceAmiante(texte);
+  } catch (err) {
+    showToast('Lecture impossible (' + (entry && (entry.fichierNom || 'document')) + ') : fiche ouverte vide', 'error');
+  }
+  ouvrirFaitsAmiante(entry && entry.fichierNom, proposition);
+}
+async function relireDocumentPlombAuto(entry) {
+  var proposition = null;
+  try {
+    if (!entry || !entry.fichierPath) throw new Error('fichier absent');
+    var donnee = await FichiersLocaux.lire(entry.fichierPath);
+    if (!donnee) throw new Error('fichier absent');
+    var blob = dataUrlVersBlob(donnee);
+    var file = new File([blob], entry.fichierNom || 'document.pdf', { type: entry.fichierType || blob.type });
+    var texte = await extraireTexteFichier(file);
+    if (texte && texte.replace(/\s/g, '').length >= 30) {
+      proposition = repererPresencePlomb(texte);
+      var elAdr = document.getElementById('chantier-adresse');
+      if (elAdr && !elAdr.value.trim()) {
+        var adr = extraireAdresseDepuisDiagPlomb(texte);
+        if (adr) { elAdr.value = adr; showToast('Adresse du chantier repérée dans ' + file.name + ' — à vérifier.', 'success'); }
+      }
+    }
+  } catch (err) {
+    showToast('Lecture impossible (' + (entry && (entry.fichierNom || 'document')) + ') : fiche ouverte vide', 'error');
+  }
+  ouvrirFaitsPlomb(entry && entry.fichierNom, proposition);
+}
 async function relireDocumentCBTAuto(entry) {
   if (!entry || !entry.fichierPath) { showToast('Fichier introuvable sur cet appareil (sync partielle ?)', 'error'); return; }
   var propositions = {};
