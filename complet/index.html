@@ -1358,6 +1358,15 @@ var DOCS = [
   { ref: 'CISSCT-CR', title: 'CISSCT CR Reunion', icon: '&#127963;', cats: [1] },
   { ref: 'RFM',       title: 'Rapport Fin de Mission', icon: '&#127919;', cats: [1,2,3] },
   { ref: 'HARMOP',    title: 'Harmonisation PPSPS', icon: '&#9878;', cats: [1,2,3], lienExterne: 'https://analyse-ppsps-bxam.onrender.com/', genNatif: 'genererHarmonisationNative' },
+  // [30/11, demande d'Alain] Calculateur de proposition financiere (devis) de
+  // la mission SPS, pour chiffrer correctement une affaire ou il est seul
+  // coordonnateur (conception + realisation) -- reprend la logique de
+  // tarification de Fred (MC2 Ingenierie), corrigee de l'erreur d'echeancier
+  // relevee sur un de ses devis (ne JAMAIS diviser Conception+Realisation par
+  // la duree, seule la Realisation se repartit mensuellement). genNatif ouvre
+  // d'abord une calculette (formulaire + totaux en direct) avant de generer
+  // le .docx -- voir genererDevisNatif ci-dessous.
+  { ref: 'DEVIS',     title: 'Proposition financière — Devis SPS', icon: '&#128176;', cats: [1,2,3], genNatif: 'genererDevisNatif' },
 ];
 
 // [10/11, demande d'Alain] Documents dont le bouton "Generer" (page Documents)
@@ -6780,7 +6789,10 @@ function renderDocsGrid() {
     // rediger le PGC, qui se fait en phase Conception -- il les cherchait
     // au mauvais endroit (Realisation, ou ils avaient ete ranges le 06/11
     // faute d'avoir precise la phase).
-    { titre: 'Conception', couleur: '#1e40af', fond: '#eff6ff', pieces: ['CONTRAT', 'PGC', 'DIAG', 'CONTRAINTES', 'PLANS', 'CBT'], docs: ['DP', 'PGCR', 'PGC3R', 'DIF', 'PV-PC'] },
+    // DEVIS ajoute ici (30/11, demande d'Alain) : le chiffrage de la mission
+    // se fait au tout debut, avant ou au demarrage du chantier -- comme le
+    // reste de la section Conception.
+    { titre: 'Conception', couleur: '#1e40af', fond: '#eff6ff', pieces: ['CONTRAT', 'PGC', 'DIAG', 'CONTRAINTES', 'PLANS', 'CBT'], docs: ['DP', 'PGCR', 'PGC3R', 'DIF', 'PV-PC', 'DEVIS'] },
     { titre: 'R\u00e9alisation', couleur: '#166534', fond: '#f0fdf4', pieces: ['ICR', 'PLAN', 'PPSPS', 'CRMOA'], docs: ['RJC', 'FIC', 'IC', 'PPP', 'HARMOP', 'VIS', 'OBS', 'DGI', 'RCO', 'RFM'] },
     { titre: 'CISSCT', couleur: '#7c2d12', fond: '#fff7ed', pieces: [], docs: ['CISSCT-RI', 'CISSCT-CONV', 'CISSCT-CR'] },
     { titre: 'DIUO', couleur: '#4c1d95', fond: '#f5f3ff', pieces: [], docs: ['DIUO', 'PV-DIUO'] }
@@ -9399,6 +9411,385 @@ function genererHarmonisationNative(){
 }
 // ============================================================================
 
+// ============================================================================
+// DEVIS — Calculateur de proposition financiere (devis) de la mission SPS
+// [30/11, demande d'Alain]
+//
+// Jusqu'ici Alain copiait/adaptait un devis de Fred (MC2 Ingenierie) pour
+// chiffrer sa mission quand il est seul coordonnateur (conception ET
+// realisation). On reconstitue ici la logique de tarification de Fred a
+// partir de 3 devis reels, avec une correction importante : un des devis de
+// Fred divisait le TOTAL HT (conception+realisation) par le nombre de mois
+// pour calculer l'echeancier de realisation, alors qu'il faut diviser la
+// REALISATION SEULE (la conception se facture en une fois, au demarrage).
+// Cette erreur n'est JAMAIS reproduite ici -- voir devisCalculer().
+//
+// Contrairement aux autres documents a "genNatif", celui-ci ouvre d'abord
+// une calculette (formulaire de parametres + totaux recalcules en direct,
+// via la modale generique #modal-overlay/openDocModal deja utilisee
+// ailleurs dans l'appli) : Alain ajuste les hypotheses avant de generer le
+// .docx final, plutot que de devoir regenerer le document pour corriger un
+// chiffre. Les champs deja connus sur l'affaire (categorie, duree, nombre
+// d'entreprises) pre-remplissent la calculette au lieu d'etre redemandes.
+// ============================================================================
+
+// Valeurs fixes de la grille tarifaire de Fred (MC2 Ingenierie), reconstituees
+// a partir de ses 3 devis reels -- Phase Conception est un forfait qui ne
+// varie jamais avec la duree du chantier.
+var DEVIS_TAUX_CONCEPTION = 60;   // EUR/h, phase conception
+var DEVIS_TAUX_REALISATION = 60;  // EUR/h, postes fixes de la phase realisation
+var DEVIS_TAUX_IC = 70;           // EUR/h, inspections communes (taux specifique, plus eleve)
+var DEVIS_TAUX_VISITES = 70;      // EUR/h, visites de chantier / reunions
+// Frais de deplacement : au forfait, comme chez Fred (500 EUR sur son devis
+// Auray) plutot qu'au bareme kilometrique -- modifiable a chaque devis
+// (distance, nombre de trajets reels... Alain ajuste le chiffre lui-meme).
+var DEVIS_DEPLACEMENT_FORFAIT_DEFAUT = 500;
+// Alain est en micro-entreprise (franchise en base de TVA, art. 293 B du
+// CGI) : contrairement au devis de Fred (EURL, assujetti a la TVA), ses
+// propres devis ne doivent JAMAIS afficher de TVA ni de "Total TTC" -- le
+// montant a payer est le Total HT lui-meme, assorti de la mention legale.
+var DEVIS_MENTION_TVA = 'TVA non applicable, article 293 B du Code général des impôts.';
+
+// Poste conception : {libelle, heures, montant} -- montants forfaitaires fixes
+// (reunion MOA/MOE facturee en forfait a 200 EUR, sans heures associees).
+function devisPostesConception() {
+  return [
+    { libelle: 'Réunion avec le Maître d’Ouvrage et le Maître d’œuvre', heures: null, montant: 200 },
+    { libelle: 'Analyse dossier APS/APD', heures: 5, montant: 5 * DEVIS_TAUX_CONCEPTION },
+    { libelle: 'Analyse dossiers Permis de construire & DCE', heures: 3, montant: 3 * DEVIS_TAUX_CONCEPTION },
+    { libelle: 'Élaboration du PGC', heures: 4, montant: 4 * DEVIS_TAUX_CONCEPTION },
+  ];
+}
+function devisTotalConception() {
+  return devisPostesConception().reduce(function(s, p){ return s + p.montant; }, 0);
+}
+
+// Lit les parametres saisis dans la calculette (valeurs numeriques, 0 si
+// vide/invalide) -- fonction unique reutilisee par l'affichage en direct ET
+// par la generation du document, pour etre certain que le .docx genere
+// correspond exactement a ce qu'Alain a vu s'afficher a l'ecran.
+function devisLireParametres() {
+  function num(id, def) {
+    var el = document.getElementById(id);
+    if (!el) return def || 0;
+    var v = parseFloat(String(el.value).replace(',', '.'));
+    return isNaN(v) ? (def || 0) : v;
+  }
+  var cat = parseInt(document.getElementById('devis-cat') ? document.getElementById('devis-cat').value : '', 10) || 0;
+  return {
+    cat: cat,
+    dureeMois: num('devis-duree-mois'),
+    nbCBT: num('devis-nb-cbt'),
+    nbSousTraitants: num('devis-nb-sous-traitants'),
+    visitesParMois: num('devis-visites-par-mois'),
+    montantCissct: num('devis-cissct'),
+    deplacementForfait: num('devis-deplacement-forfait', DEVIS_DEPLACEMENT_FORFAIT_DEFAUT),
+  };
+}
+
+// Calcule l'integralite du devis a partir des parametres -- c'est ICI, et
+// nulle part ailleurs, que les formules validees avec Alain sont appliquees.
+// Chaque montant est accompagne du detail (heures/taux) pour pouvoir le
+// reafficher tel quel dans la calculette et dans le document Word.
+function devisCalculer(p) {
+  p = p || devisLireParametres();
+
+  // Inspections communes : nb entreprises = CBT (lots principaux) + sous-
+  // traitants estimes ; ratio heures/entreprise observe chez Fred (8h pour
+  // 15 entreprises, soit 0,53h/entreprise), minimum 1h facturee.
+  var nbEntreprisesTotal = p.nbCBT + p.nbSousTraitants;
+  var heuresIC = Math.max(1, Math.round(nbEntreprisesTotal * 0.53));
+  var montantIC = heuresIC * DEVIS_TAUX_IC;
+
+  // Postes fixes de la phase realisation (socle qui ne varie jamais avec la
+  // duree reelle du chantier -- en particulier la consignation du registre
+  // journal, 12h FIXES meme sur un chantier tres long ou tres court).
+  var postesRealisationFixes = [
+    { libelle: 'Inspections communes', heures: heuresIC, montant: montantIC, tauxLabel: DEVIS_TAUX_IC + ' €/h' },
+    { libelle: 'Examen et harmonisation des PPSPS', heures: 10, montant: 10 * DEVIS_TAUX_REALISATION, tauxLabel: DEVIS_TAUX_REALISATION + ' €/h' },
+    { libelle: 'Tenue à jour du PGC', heures: 1, montant: 1 * DEVIS_TAUX_REALISATION, tauxLabel: DEVIS_TAUX_REALISATION + ' €/h' },
+    { libelle: 'Complément DIUO et reprographie', heures: 2, montant: 2 * DEVIS_TAUX_REALISATION, tauxLabel: DEVIS_TAUX_REALISATION + ' €/h' },
+    { libelle: 'Consignation et mise à jour du registre journal', heures: 12, montant: 12 * DEVIS_TAUX_REALISATION, tauxLabel: DEVIS_TAUX_REALISATION + ' €/h' },
+    { libelle: 'Finalisation et remise du DIUO', heures: 2, montant: 2 * DEVIS_TAUX_REALISATION, tauxLabel: DEVIS_TAUX_REALISATION + ' €/h' },
+  ];
+  var montantFixeRealisation = postesRealisationFixes.reduce(function(s, l){ return s + l.montant; }, 0);
+
+  // Partie variable, proportionnelle a la duree : visites de chantier.
+  var heuresVisites = p.dureeMois * p.visitesParMois * 2.5;
+  var montantVisites = heuresVisites * DEVIS_TAUX_VISITES;
+
+  // CISSCT : uniquement en categorie 1 (obligatoire, R.4532-77) -- jamais en
+  // cat.2/3. Montant libre : aucune formule fiable identifiee chez Fred.
+  var montantCissct = (p.cat === 1) ? (p.montantCissct || 0) : 0;
+
+  // Frais de deplacement : forfait libre, saisi par Alain (meme logique que
+  // Fred sur son devis Auray -- 500 EUR par defaut, ajustable par chantier).
+  var montantDeplacement = p.deplacementForfait;
+
+  var totalRealisation = montantFixeRealisation + montantVisites + montantCissct + montantDeplacement;
+  var totalConception = devisTotalConception();
+  var totalHT = totalConception + totalRealisation;
+  // Micro-entreprise : pas de TVA (franchise en base, art. 293 B du CGI) --
+  // le montant net a payer EST le Total HT, il n'y a pas de "Total TTC".
+  var netAPayer = totalHT;
+
+  // Echeancier : UNIQUEMENT la realisation se divise par la duree -- la
+  // conception se facture en une fois au demarrage (erreur identifiee chez
+  // Fred sur un de ses devis : il divisait Conception+Realisation par la
+  // duree -- ne jamais reproduire cette erreur ici).
+  var mensualite = (p.dureeMois > 0) ? Math.round((totalRealisation / p.dureeMois) * 100) / 100 : 0;
+
+  return {
+    params: p,
+    nbEntreprisesTotal: nbEntreprisesTotal,
+    heuresIC: heuresIC,
+    montantIC: montantIC,
+    postesRealisationFixes: postesRealisationFixes,
+    montantFixeRealisation: montantFixeRealisation,
+    heuresVisites: heuresVisites,
+    montantVisites: montantVisites,
+    montantCissct: montantCissct,
+    montantDeplacement: montantDeplacement,
+    totalRealisation: totalRealisation,
+    totalConception: totalConception,
+    totalHT: totalHT,
+    netAPayer: netAPayer,
+    mensualite: mensualite,
+  };
+}
+
+function devisFormatEUR(n) {
+  return (Math.round((n || 0) * 100) / 100).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
+}
+
+// Point d'entree du bouton "Generer" (page Documents, cf. doc.genNatif dans
+// renderDocsGrid) : affiche la calculette dans la modale generique, PUIS
+// seulement sur confirmation ("Générer le document") produit le .docx --
+// voir genererDevisDocument(). Pre-remplit ce qui est deja connu sur
+// l'affaire plutot que de tout redemander a Alain.
+function genererDevisNatif(ref) {
+  var affaire = currentAffaireObj();
+  if (!affaire) { showToast('Sauvegardez d\'abord l\'affaire', 'error'); return; }
+  var data = collectFormData();
+
+  // Decision (pas de champ "nombre de CBT" dedie sur l'affaire) : on compte
+  // les entreprises de type "principale" deja saisies dans Intervenants ; a
+  // defaut (aucune saisie), on retombe sur "Nb d'entreprises prevues"
+  // (chantier-nb-ent). Dans les deux cas, le champ reste modifiable par
+  // Alain dans la calculette -- rien n'est fige.
+  var entreprisesPrincipales = (data.entreprises || []).filter(function(e){ return e.type === 'principale' && e.nom; });
+  var nbCBTDefaut = entreprisesPrincipales.length || parseInt(data.chantier.nbEnt, 10) || '';
+
+  // Duree previsionnelle de realisation : le champ existant (chantier-duree)
+  // est un texte libre ("Ex : 10 mois") -- on tente d'en extraire le nombre
+  // de mois pour pre-remplir, sans jamais l'imposer (Alain corrige si besoin).
+  var dureeMatch = String(data.chantier.duree || '').match(/(\d+(?:[.,]\d+)?)/);
+  var dureeDefaut = dureeMatch ? dureeMatch[1].replace(',', '.') : '';
+
+  var catDefaut = data.cat || affaire.cat || '';
+  var nbSousTraitantsDefaut = nbCBTDefaut ? Math.round(nbCBTDefaut * 0.4) : '';
+  var visitesParMoisDefaut = 3; // pas de defaut impose par la spec, 3/mois est une valeur de depart raisonnable
+
+  var html = ''
+    + '<p style="margin-bottom:14px;">Ajustez les hypothèses ci-dessous : les totaux se recalculent en direct. Cliquez sur « Générer le document » une fois les montants vérifiés.</p>'
+    + '<div class="form-row">'
+    +   '<div class="field"><label>Catégorie de l\'opération</label>'
+    +     '<select id="devis-cat" onchange="devisRecalculer()">'
+    +       '<option value="1"' + (catDefaut===1?' selected':'') + '>Catégorie 1</option>'
+    +       '<option value="2"' + (catDefaut===2?' selected':'') + '>Catégorie 2</option>'
+    +       '<option value="3"' + (catDefaut===3?' selected':'') + '>Catégorie 3</option>'
+    +     '</select></div>'
+    +   '<div class="field"><label>Durée prévisionnelle réalisation (mois)</label><input type="number" id="devis-duree-mois" min="0" step="0.5" value="' + escHtml(String(dureeDefaut)) + '" oninput="devisRecalculer()"></div>'
+    + '</div>'
+    + '<div class="form-row">'
+    +   '<div class="field"><label>Nb de CBT (lots principaux)</label><input type="number" id="devis-nb-cbt" min="0" step="1" value="' + escHtml(String(nbCBTDefaut)) + '" oninput="devisDefautsDependants(); devisRecalculer();"></div>'
+    +   '<div class="field"><label>Nb sous-traitants estimés</label><input type="number" id="devis-nb-sous-traitants" min="0" step="1" value="' + escHtml(String(nbSousTraitantsDefaut)) + '" oninput="devisMarquerTouche(this); devisRecalculer();"></div>'
+    + '</div>'
+    + '<div class="form-row">'
+    +   '<div class="field"><label>Visites de chantier / mois</label><input type="number" id="devis-visites-par-mois" min="0" step="0.5" value="' + visitesParMoisDefaut + '" oninput="devisDefautsDependants(); devisRecalculer();"></div>'
+    +   '<div class="field" id="devis-champ-cissct" style="' + (catDefaut===1?'':'display:none;') + '"><label>CISSCT — présidence/réunion/secrétariat (EUR)</label><input type="number" id="devis-cissct" min="0" step="1" value="0" oninput="devisRecalculer()"></div>'
+    + '</div>'
+    + '<div class="form-row">'
+    +   '<div class="field"><label>Frais de déplacement — forfait (EUR)</label><input type="number" id="devis-deplacement-forfait" min="0" step="10" value="' + DEVIS_DEPLACEMENT_FORFAIT_DEFAUT + '" oninput="devisRecalculer()"></div>'
+    + '</div>'
+    + '<div id="devis-calc-resultat" style="margin-top:10px;"></div>';
+
+  openDocModal('Proposition financière — Devis SPS', html, 'Générer le document', function(){ genererDevisDocument(); });
+  // Premier calcul + affichage/masquage de la ligne CISSCT selon la
+  // categorie, une fois le HTML effectivement insere dans la modale.
+  setTimeout(function(){ devisBasculerCissct(); devisRecalculer(); }, 30);
+}
+
+// Bascule l'affichage du champ CISSCT quand la categorie change dans la
+// calculette (categorie 2/3 : jamais de CISSCT, cf. R.4532-77).
+function devisBasculerCissct() {
+  var catEl = document.getElementById('devis-cat');
+  var champ = document.getElementById('devis-champ-cissct');
+  if (!catEl || !champ) return;
+  var cat = parseInt(catEl.value, 10);
+  champ.style.display = (cat === 1) ? '' : 'none';
+}
+// Marque un champ a defaut calcule comme "touche" par Alain : ses futures
+// recalculs de defaut ne doivent plus ecraser ce qu'il a saisi lui-meme.
+function devisMarquerTouche(el) { if (el) el.dataset.devisTouche = '1'; }
+
+// Recalcule les defauts des champs derives (nb sous-traitants, nb trajets)
+// UNIQUEMENT s'ils n'ont pas ete modifies a la main par Alain -- evite
+// d'ecraser une correction qu'il vient de saisir des qu'il touche un champ
+// dont ce defaut depend.
+function devisDefautsDependants() {
+  var nbCBTEl = document.getElementById('devis-nb-cbt');
+  var stEl = document.getElementById('devis-nb-sous-traitants');
+  if (nbCBTEl && stEl && stEl.dataset.devisTouche !== '1') {
+    var nbCBT = parseFloat(nbCBTEl.value) || 0;
+    stEl.value = Math.round(nbCBT * 0.4);
+  }
+  devisBasculerCissct();
+}
+
+// Affiche les totaux en direct (appele a chaque saisie dans la calculette).
+function devisRecalculer() {
+  var zone = document.getElementById('devis-calc-resultat');
+  if (!zone) return;
+  var r = devisCalculer();
+  var p = r.params;
+  var lignesFixes = r.postesRealisationFixes.map(function(l){
+    return '<tr><td style="padding:3px 6px;">' + escHtml(l.libelle) + '</td>'
+      + '<td style="padding:3px 6px;text-align:right;">' + (l.heures!=null ? l.heures+' h' : '—') + '</td>'
+      + '<td style="padding:3px 6px;text-align:right;font-weight:600;">' + devisFormatEUR(l.montant) + '</td></tr>';
+  }).join('');
+  var ligneVisites = '<tr><td style="padding:3px 6px;">Visites de chantier (' + p.dureeMois + ' mois × ' + p.visitesParMois + '/mois × 2,5h)</td>'
+    + '<td style="padding:3px 6px;text-align:right;">' + (Math.round(r.heuresVisites*100)/100) + ' h</td>'
+    + '<td style="padding:3px 6px;text-align:right;font-weight:600;">' + devisFormatEUR(r.montantVisites) + '</td></tr>';
+  var ligneCissct = (p.cat === 1) ? '<tr><td style="padding:3px 6px;">CISSCT — présidence/réunion/secrétariat</td><td></td>'
+    + '<td style="padding:3px 6px;text-align:right;font-weight:600;">' + devisFormatEUR(r.montantCissct) + '</td></tr>' : '';
+  var ligneDeplacement = '<tr><td style="padding:3px 6px;">Frais de déplacements (forfait)</td><td></td>'
+    + '<td style="padding:3px 6px;text-align:right;font-weight:600;">' + devisFormatEUR(r.montantDeplacement) + '</td></tr>';
+  var echeancierTxt = devisTexteEcheancier(r);
+  zone.innerHTML = '<div style="background:var(--blue-xl,#eff6ff);border-radius:8px;padding:12px;font-size:13px;">'
+    + '<div style="font-weight:700;color:var(--blue-dark);margin-bottom:6px;">Phase Conception — forfait : ' + devisFormatEUR(r.totalConception) + '</div>'
+    + '<div style="font-weight:700;color:var(--blue-dark);margin:10px 0 4px;">Phase Réalisation</div>'
+    + '<table style="width:100%;border-collapse:collapse;">' + lignesFixes + ligneVisites + ligneCissct + ligneDeplacement + '</table>'
+    + '<div style="display:flex;justify-content:space-between;margin-top:8px;"><span>Total Phase Réalisation</span><strong>' + devisFormatEUR(r.totalRealisation) + '</strong></div>'
+    + '<hr style="margin:8px 0;border:none;border-top:1px solid #cbd5e1;">'
+    + '<div style="display:flex;justify-content:space-between;font-size:15px;"><span>Net à payer</span><strong>' + devisFormatEUR(r.netAPayer) + '</strong></div>'
+    + '<div style="font-size:11px;color:var(--text-light,#64748b);margin-top:2px;">' + escHtml(DEVIS_MENTION_TVA) + '</div>'
+    + '<div style="margin-top:10px;font-size:12px;color:var(--text-light,#64748b);">' + escHtml(echeancierTxt) + '</div>'
+    + '</div>';
+}
+
+// Texte de l'echeancier -- attention, ne divise QUE la realisation par la
+// duree (jamais Conception+Realisation, erreur identifiee chez Fred).
+function devisTexteEcheancier(r) {
+  var p = r.params;
+  if (!(p.dureeMois > 0)) {
+    return 'Indiquez la durée prévisionnelle de réalisation pour calculer l\'échéancier mensuel.';
+  }
+  return 'La première échéance intervient au démarrage du chantier et correspond au montant de la phase conception ('
+    + devisFormatEUR(r.totalConception) + '). Les échéances suivantes sont mensuelles et égales au montant total HT de la '
+    + 'phase réalisation divisé par le nombre de mois de la phase réalisation, soit sur la base de ' + p.dureeMois
+    + ' mois, ' + devisFormatEUR(r.mensualite) + ' HT par mois.';
+}
+
+// Produit le .docx final (DECOMPOSITION FINANCIERE MISSION de Coordination
+// S.P.S, mise en forme reprise de Fred) a partir des MEMES valeurs que
+// celles affichees dans la calculette (devisCalculer(), sans parametre,
+// relit les champs tels quels). Suit le meme pipeline docx "maison"
+// (wP/wH/wTable + zipStore) que genererPGCNatif/genererHarmonisationNative,
+// pour rester coherent avec le reste de l'appli.
+function genererDevisDocument() {
+  var affaire = currentAffaireObj();
+  if (!affaire) { showToast('Aucune affaire selectionnee', 'error'); return; }
+  var data = collectFormData();
+  var r = devisCalculer();
+  var p = r.params;
+  var c = data.chantier || {};
+  var today = new Date().toLocaleDateString('fr-FR');
+
+  var body = '';
+  body += wP('DÉCOMPOSITION FINANCIÈRE', {b:true, sz:32, align:'center', spacing:40, title:true});
+  body += wP('Mission de Coordination S.P.S.', {b:true, sz:24, align:'center', spacing:80, color:'2E75B6', title:true});
+  body += wP('Établi le : ' + today, {sz:18, align:'center', spacing:160, color:'64748b'});
+  body += wSep();
+  if (c.nom) body += wFL('Opération', c.nom);
+  if (c.adresse) body += wFL('Adresse du chantier', c.adresse);
+  body += wFL('Catégorie de l\'opération', p.cat ? ('Catégorie ' + p.cat) : 'à définir');
+  if (data.cspsr && data.cspsr.nom) body += wFL('Coordonnateur S.P.S.', data.cspsr.nom);
+  else if (data.cspsc && data.cspsc.nom) body += wFL('Coordonnateur S.P.S.', data.cspsc.nom);
+
+  body += wH('Phase Conception');
+  var lignesConception = devisPostesConception().map(function(l){
+    return [l.libelle, l.heures!=null ? (l.heures+' h') : '—', devisFormatEUR(l.montant)];
+  });
+  lignesConception.push([{text:'Total Phase Conception', b:true}, {text:'12 h', b:true}, {text:devisFormatEUR(r.totalConception), b:true}]);
+  body += wTable(['Poste', 'Heures', 'Montant'], lignesConception, [5200, 1800, 2000]);
+
+  body += wH('Phase Réalisation');
+  var lignesRealisation = r.postesRealisationFixes.map(function(l){
+    return [l.libelle, l.heures + ' h', devisFormatEUR(l.montant)];
+  });
+  lignesRealisation.push(['Visites de chantier, vérification des mesures du PGC, réunion de chantier (' + p.dureeMois + ' mois × ' + p.visitesParMois + '/mois × 2,5h)', (Math.round(r.heuresVisites*100)/100) + ' h', devisFormatEUR(r.montantVisites)]);
+  if (p.cat === 1) lignesRealisation.push(['Présidence, réunion et secrétariat du CISSCT', '—', devisFormatEUR(r.montantCissct)]);
+  lignesRealisation.push(['Frais de déplacements', 'Forfait', devisFormatEUR(r.montantDeplacement)]);
+  lignesRealisation.push([{text:'Total Phase Réalisation', b:true}, {text:'', b:true}, {text:devisFormatEUR(r.totalRealisation), b:true}]);
+  body += wTable(['Poste', 'Heures', 'Montant'], lignesRealisation, [5200, 1800, 2000]);
+
+  body += wSep();
+  body += wP('Net à payer : ' + devisFormatEUR(r.netAPayer), {b:true, sz:24, spacing:40});
+  body += wP(DEVIS_MENTION_TVA, {sz:18, spacing:160, color:'64748b'});
+
+  body += wH('Échéancier');
+  body += wP(devisTexteEcheancier(r), {sz:20, spacing:120});
+
+  var doc='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+    +'<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body>'
+    +body
+    +'<w:sectPr><w:footerReference w:type="default" r:id="rId3"/><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134"/></w:sectPr>'
+    +'</w:body></w:document>';
+  var ct='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/><Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/></Types>';
+  var rels='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>';
+  var stylesXml='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:lang w:val="fr-FR" w:eastAsia="fr-FR" w:bidi="ar-SA"/></w:rPr></w:rPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style></w:styles>';
+  var relsDoc='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings" Target="settings.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/></Relationships>';
+  var settingsXml='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:settings xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:proofState w:spelling="dirty" w:grammar="dirty"/></w:settings>';
+  var enc=new TextEncoder();
+  var zip=zipStore([
+    {name:'[Content_Types].xml',bytes:enc.encode(ct)},
+    {name:'_rels/.rels',bytes:enc.encode(rels)},
+    {name:'word/document.xml',bytes:enc.encode(doc)},
+    {name:'word/styles.xml',bytes:enc.encode(stylesXml)},
+    {name:'word/settings.xml',bytes:enc.encode(settingsXml)},
+    {name:'word/footer1.xml',bytes:enc.encode(_footerXmlPagination())},
+    {name:'word/_rels/document.xml.rels',bytes:enc.encode(relsDoc)}
+  ]);
+  var out = new Blob([zip], {type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'});
+  var blobUrl = URL.createObjectURL(out);
+  var a = document.createElement('a');
+  a.style.display = 'none';
+  a.href = blobUrl;
+  var now = new Date();
+  var pad = function(n){ return (n<10?'0':'')+n; };
+  var stamp = now.getFullYear()+pad(now.getMonth()+1)+pad(now.getDate())+'-'+pad(now.getHours())+pad(now.getMinutes());
+  a.download = 'CSPS17_DEVIS_'+(data.num||'doc')+'_'+stamp+'.docx';
+  document.body.appendChild(a); a.click();
+  setTimeout(function(){ document.body.removeChild(a); URL.revokeObjectURL(blobUrl); }, 1000);
+
+  if (!affaire.rjc) affaire.rjc = [];
+  affaire.rjc.push({
+    id: 'rjc-'+Date.now(),
+    date: now.toISOString().slice(0,10),
+    nature: RJC_NATURE_PAR_REF['DEVIS'] || DOC_TITRES['DEVIS'] || 'DEVIS',
+    intervenants: '',
+    titre: DOC_TITRES['DEVIS'] || 'Proposition financière — Devis SPS',
+    docRef: 'DEVIS',
+    fichierNom: a.download,
+  });
+  persistAffaires();
+  try { renderRJCTab(); } catch(er){}
+  try { renderDocsGrid(); } catch(er2){}
+  showToast('Devis genere (Net a payer : ' + devisFormatEUR(r.netAPayer) + ')', 'success');
+}
+// ============================================================================
+
 function cocherCategorie(xmlStr, cat) {
   if (!cat) return xmlStr;
   // Case a cocher APRES le libelle (31/10, demande d'Alain), cf. bloc ci-dessus.
@@ -10450,12 +10841,14 @@ var RJC_NATURE_PAR_REF = {
   'DP':           'Déclaration préalable',
   'DIUO':         'Établissement du DIUO',
   'CISSCT-RI':    'Règlement intérieur CISSCT',
+  'DEVIS':        'Proposition financière',
 };
 
 var DOC_TITRES = {
   'PGCR': 'Plan General de Coordination',
   'PGC3R': 'Plan General de Coordination Simplifie (Cat.3)',
   'HARMOP': 'Note d\'Harmonisation PPSPS',
+  'DEVIS': 'Proposition financière — Devis SPS',
   'FIC': 'Fiche IC — Inspection Commune',
   'VIS': 'CR Visite de Chantier',
   'IC':  'Courrier CSPS',
