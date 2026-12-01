@@ -9103,12 +9103,33 @@ function corpsSection3PGCNatif(data, faits) {
   ]);
 
   // g) Co-activité
+  // 01/12 (audit du reste du PGC-R Chalonnes, demande d'Alain) : ce
+  // sous-point utilisait encore l'ancien dump brut (une ligne de texte par
+  // paire de taches qui se chevauchent, concatenee sans mise en forme) --
+  // exactement le defaut deja corrige en section 2.5 "Phasage et
+  // co-activite" par le tableau Periode du 30/11, mais le correctif de
+  // l'epoque n'avait touche que la section 2.5, pas celle-ci. Meme
+  // mecanisme repris ici : tableau Periode / Intervenants simultanes des
+  // que des periodes ont ete calculees (cf. calculerPeriodesPlanning),
+  // repli sur l'ancien texte libre (faits.coactivites) pour les anciennes
+  // affaires sans planning importe, et phrase generique en dernier
+  // recours -- jamais de perte d'information.
   b += wH2('g) Mesures prises en matière d\'interactions sur le site — co-activité (R.4532-44-3°-g)');
   var coact = faits.coactivites || [];
-  var texteCoactivite = coact.length
-    ? coact.map(function(c){ return c.description || c; }).filter(Boolean).join(' ')
-    : 'Les interfaces et interactions entre entreprises sont organisées en réunion de préparation de chantier puis suivies tout au long du chantier en réunion de coordination (cf. Registre Journal de Coordination) ; l\'ordre d\'intervention et les enchaînements entre lots sont précisés au planning dès sa communication.';
-  b += wP(texteCoactivite, {sz:20, spacing:120, color:'475569'});
+  var periodesG = faits.planningPeriodes || [];
+  if (periodesG.length) {
+    var rowsPeriodesG = periodesG.map(function (p) {
+      var aff = _libellePeriodePourAffichage(p);
+      var cell2 = aff.intervenants.charAt(0).toUpperCase() + aff.intervenants.slice(1) + '.' + (p.mesure ? ' ' + p.mesure : '');
+      return [aff.periode, cell2];
+    });
+    b += wTable(['Période', 'Intervenants simultanés & mesures clés'], rowsPeriodesG, [2600, 6400]);
+  } else {
+    var texteCoactivite = coact.length
+      ? coact.map(function(c){ return c.description || c; }).filter(Boolean).join(' ')
+      : 'Les interfaces et interactions entre entreprises sont organisées en réunion de préparation de chantier puis suivies tout au long du chantier en réunion de coordination (cf. Registre Journal de Coordination) ; l\'ordre d\'intervention et les enchaînements entre lots sont précisés au planning dès sa communication.';
+    b += wP(texteCoactivite, {sz:20, spacing:120, color:'475569'});
+  }
 
   // Fiches-risques par métier (risques de gravité élevée, G>=4)
   var lignesMetiers = calculerLignesRisquesMetiersPGCNatif(entreprises, faits);
