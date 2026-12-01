@@ -5354,17 +5354,33 @@ async function relireTousDocumentsPlans() {
 // jamais injectes directement (meme logique que le CBT et l'import PPSPS).
 // ============================================================================
 var PLANNING_ALERTE_MOTS = ['simultan', 'incompatib', 'interdit', 'chevauchement', 'coactivit', 'co-activit', 'attention', 'risque de chute', 'zone commune', 'non compatible', 'ne pas superposer', 'danger'];
+// 01/12 (bug trouve par Alain sur le PIC de Chalonnes : "STOCKAGE AU SOL"
+// est tamponne a repetition a differents endroits du plan -- un plan CAO
+// n'est pas une prose lineaire, le texte y est souvent une suite
+// d'etiquettes eparpillees) -- deux correctifs :
+// 1. Plafond de 2 occurrences par mot-cle (au lieu d'illimite) : sinon un
+// mot-cle repete des dizaines de fois sature a lui seul tout le budget de
+// resultats avec des quasi-doublons (observe : 6 resultats, tous
+// "STOCKAGE AU SOL" avec juste des voisins differents), au detriment des
+// autres mots-cles qui n'apparaissent jamais dans la liste proposee.
+// 2. Recalage aux frontieres de mot (jamais couper en plein milieu d'un
+// mot) : la fenetre de caracteres fixe coupait parfois en plein mot
+// ("...Des equilibres de deblais/remblais seront mis en oeuvre pour
+// favoriser le reem" -> "reem" tronque de "reemploi").
 function repererPassagesMultiples(texte, motsCles, maxResultats) {
   var texteMin = texte.toLowerCase();
   var resultats = [], vus = {};
+  var PLAFOND_PAR_MOT = 2;
   motsCles.forEach(function (mc) {
-    var mcMin = mc.toLowerCase(), pos = texteMin.indexOf(mcMin);
-    while (pos !== -1 && resultats.length < (maxResultats || 8)) {
+    var mcMin = mc.toLowerCase(), pos = texteMin.indexOf(mcMin), nbPourCeMot = 0;
+    while (pos !== -1 && resultats.length < (maxResultats || 8) && nbPourCeMot < PLAFOND_PAR_MOT) {
       var debut = Math.max(0, pos - 50), fin = Math.min(texte.length, pos + mcMin.length + 150);
+      while (debut > 0 && !/\s/.test(texte.charAt(debut))) debut--;
+      while (fin < texte.length && !/\s/.test(texte.charAt(fin))) fin++;
       var extrait = texte.slice(debut, fin).replace(/\s+/g, ' ').trim();
       if (debut > 0) extrait = '…' + extrait;
       if (fin < texte.length) extrait = extrait + '…';
-      if (!vus[extrait]) { vus[extrait] = true; resultats.push(extrait); }
+      if (!vus[extrait]) { vus[extrait] = true; resultats.push(extrait); nbPourCeMot++; }
       pos = texteMin.indexOf(mcMin, pos + mcMin.length);
     }
   });
