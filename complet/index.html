@@ -5403,6 +5403,27 @@ var PLANNING_ALERTE_MOTS = ['simultan', 'incompatib', 'interdit', 'chevauchement
 // mot) : la fenetre de caracteres fixe coupait parfois en plein mot
 // ("...Des equilibres de deblais/remblais seront mis en oeuvre pour
 // favoriser le reem" -> "reem" tronque de "reemploi").
+// 01/12 (suite au point d'Alain sur Chalonnes : meme avec le plafond de 2
+// occurrences par mot-cle, chaque extrait restait truffe de repetitions --
+// sur un plan CAO tres dense, les etiquettes identiques sont stockees a
+// quelques caracteres d'ecart dans le flux de texte, donc la fenetre de
+// contexte (±50/150 car.) d'UNE SEULE occurrence en capture plusieurs
+// autres collees juste a cote). On compresse les repetitions immediates
+// du mot-cle a l'interieur d'un meme extrait ("STOCKAGE AU SOL STOCKAGE
+// AU SOL STOCKAGE AU SOL" -> "Stockage au sol (repete 3 fois a cet
+// endroit)"), sans toucher au plafond de 2 occurrences distinctes deja en
+// place (qui limite le nombre d'EXTRAITS, pas les repetitions internes).
+function compresserRepetitionsMotCle(extrait, mc) {
+  var motEchappe = mc.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  var reRepetition = new RegExp('(?:' + motEchappe + '[\\s,;.]*){2,}', 'gi');
+  var sortie = extrait.replace(reRepetition, function (bloc) {
+    var reCompte = new RegExp(motEchappe, 'gi');
+    var nb = (bloc.match(reCompte) || []).length;
+    var libelle = mc.charAt(0).toUpperCase() + mc.slice(1);
+    return libelle + ' (répété ' + nb + ' fois à cet endroit) ';
+  });
+  return sortie.replace(/\s+/g, ' ').trim();
+}
 function repererPassagesMultiples(texte, motsCles, maxResultats) {
   var texteMin = texte.toLowerCase();
   var resultats = [], vus = {};
@@ -5414,6 +5435,7 @@ function repererPassagesMultiples(texte, motsCles, maxResultats) {
       while (debut > 0 && !/\s/.test(texte.charAt(debut))) debut--;
       while (fin < texte.length && !/\s/.test(texte.charAt(fin))) fin++;
       var extrait = texte.slice(debut, fin).replace(/\s+/g, ' ').trim();
+      extrait = compresserRepetitionsMotCle(extrait, mc);
       if (debut > 0) extrait = '…' + extrait;
       if (fin < texte.length) extrait = extrait + '…';
       if (!vus[extrait]) { vus[extrait] = true; resultats.push(extrait); nbPourCeMot++; }
