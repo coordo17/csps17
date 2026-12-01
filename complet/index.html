@@ -9363,7 +9363,7 @@ function ciblerLexiquePGCNatif(bodyComplet, lignesLexique){
 function corpsTableMatieresNatif(){
   var b = '';
   b += wH('Sommaire');
-  var annexes = ['1. fiche « En cas d\'urgence »', '2. travaux de terrassement', '3. installations sanitaires', '4. cadre pour établir le PPSPS', '5. désignation de sous-traitant'];
+  var annexes = ['1. fiche « En cas d\'urgence »', '2. travaux de terrassement', '3. installations sanitaires', '4. cadre pour établir le PPSPS'];
   var sections = [
     '0. Note préliminaire',
     '1. Renseignements administratifs (R.4532-44, 1°)',
@@ -10082,7 +10082,13 @@ function genererPGCNatif(ref){
     body += corpsAnnexeTerrassementNatif();
     body += corpsAnnexeSanitairesNatif();
     body += corpsAnnexePPSPSNatif();
-    body += corpsAnnexeDesignationSousTraitantNatif(c.nom);
+    // 01/12 (demande d'Alain, relecture PGC Chalonnes) : annexe retiree --
+    // formulaire pour un SEUL sous-traitant (pas de notion de plusieurs
+    // sous-traitants pour une meme entreprise), et pas une annexe
+    // reglementaire standard d'un PGC (contrairement aux 4 precedentes) ;
+    // Alain confirme que Fred ne la met pas non plus. Fonction
+    // corpsAnnexeDesignationSousTraitantNatif() gardee dans le code,
+    // simplement plus appelee.
 
     body = ciblerLexiquePGCNatif(body, LIGNES_LEXIQUE_PGC);
 
