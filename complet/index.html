@@ -4532,6 +4532,18 @@ function repererClauseCBT(texte, motsCles) {
       var fenCartouche = texte.slice(Math.max(0, p - 650), Math.min(texte.length, p + mc.length + 650)).toLowerCase();
       var ressembleCartouche = /cadastre\.gouv\.fr|extrait du plan|unit[ée] fonci[èe]re|parcelle n[°o]/.test(fenCartouche);
       if (ressembleCartouche) { posDepart = p + mc.length; continue; }
+      // 01/12 (bug trouve par Alain sur le plan de Chalonnes) : "portail"
+      // seul est trop generique pour la cloture de chantier -- il matche
+      // aussi bien le portail ARCHITECTURAL permanent du batiment, decrit
+      // sur le plan de masse au milieu d'un bloc de cotes techniques sans
+      // rapport (RAL, places IRVE, bassin de retention...). On exige que
+      // "chantier" apparaisse a proximite (100 car. avant/apres) pour
+      // qu'une occurrence de "portail" seul soit retenue comme une clause
+      // de cloture de chantier ; sinon on passe a l'occurrence suivante.
+      if (mc === 'portail') {
+        var fenPortail = texte.slice(Math.max(0, p - 100), Math.min(texte.length, p + mc.length + 100)).toLowerCase();
+        if (fenPortail.indexOf('chantier') === -1) { posDepart = p + mc.length; continue; }
+      }
       pos = p;
       break;
     }
