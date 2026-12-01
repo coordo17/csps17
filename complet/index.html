@@ -5422,7 +5422,24 @@ function compresserRepetitionsMotCle(extrait, mc) {
     var libelle = mc.charAt(0).toUpperCase() + mc.slice(1);
     return libelle + ' (répété ' + nb + ' fois à cet endroit) ';
   });
-  return sortie.replace(/\s+/g, ' ').trim();
+  return tronquerRepetitionCoupeeEnFinDextrait(sortie.replace(/\s+/g, ' ').trim(), mc);
+}
+// 01/12 (affinage, meme point d'Alain) : la fenetre de contexte (±50/150
+// caracteres) peut se terminer EN PLEIN MILIEU d'une nouvelle repetition
+// du mot-cle (ex: "...SORTIE recul = 5 m en limite ou r = 2 m STOCKAGE AU
+// SOL STOCKAGE..." -- le debut d'un 2e bloc de repetitions, coupe avant
+// qu'il y ait 2 occurrences completes a compresser). Ce residu brut en
+// fin d'extrait n'apporte aucune information (c'est juste une repetition
+// tronquee du meme mot-cle) : on le retire plutot que de l'afficher tel
+// quel.
+function tronquerRepetitionCoupeeEnFinDextrait(extrait, mc) {
+  var mots = mc.trim().split(/\s+/);
+  for (var n = mots.length - 1; n >= 1; n--) {
+    var partiel = mots.slice(0, n).map(function (m) { return m.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }).join('\\s+');
+    var re = new RegExp('(^|\\s)' + partiel + '\\s*$', 'i');
+    if (re.test(extrait)) { return extrait.replace(re, '$1').trim(); }
+  }
+  return extrait;
 }
 function repererPassagesMultiples(texte, motsCles, maxResultats) {
   var texteMin = texte.toLowerCase();
