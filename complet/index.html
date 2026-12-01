@@ -9223,13 +9223,14 @@ function corpsSection3PGCNatif(data, faits) {
   b += wH2('g) Mesures prises en matière d\'interactions sur le site — co-activité (R.4532-44-3°-g)');
   var coact = faits.coactivites || [];
   var periodesG = faits.planningPeriodes || [];
+  // 01/12 (demande d'Alain, relecture PGC Chalonnes) : ce tableau etait
+  // repete mot pour mot au §2.5 ("Phasage et co-activité") -- doublon
+  // litteral sans valeur ajoutee au §3.g). Le tableau complet reste au
+  // §2.5 (ou il a sa place naturelle, avec le reste du planning) ; ici on
+  // renvoie simplement vers lui, sauf pour les affaires sans planning
+  // importe ou le texte libre (faits.coactivites) reste la seule source.
   if (periodesG.length) {
-    var rowsPeriodesG = periodesG.map(function (p) {
-      var aff = _libellePeriodePourAffichage(p);
-      var cell2 = aff.intervenants.charAt(0).toUpperCase() + aff.intervenants.slice(1) + '.' + (p.mesure ? ' ' + p.mesure : '');
-      return [aff.periode, cell2];
-    });
-    b += wTable(['Période', 'Intervenants simultanés & mesures clés'], rowsPeriodesG, [2600, 6400]);
+    b += wP('Cf. tableau de phasage et des intervenants simultanés (§2.5 « Phasage et co-activité ») pour le détail des périodes concernées et des mesures associées.', {sz:20, spacing:120, color:'475569'});
   } else {
     var texteCoactivite = coact.length
       ? coact.map(function(c){ return c.description || c; }).filter(Boolean).join(' ')
