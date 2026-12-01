@@ -4713,6 +4713,17 @@ var CBT_THEMES_INTERFACE = [
   { theme: 'Réservations avant coulage', mots: ['réservation', 'reservation', 'avant coulage', 'avant le coulage'] },
   { theme: 'Niveau altimétrique de référence', mots: ['niveau ngf', 'repère de nivellement', 'repere de nivellement', 'altimétrique', 'altimetrique'] },
   { theme: 'Circuit de terre / mise à la terre en fond de fouille', mots: ['circuit de terre', 'mise à la terre en fond de fouille', 'mise a la terre en fond de fouille', 'ceinturage de terre'] },
+  // 01/12 (audit des ~30 points confirmes avec Alain sur Auray, cf.
+  // exercice_auray_risques_mesures.md / audit_auray_points_confirmes.md) :
+  // 5 situations d'interface supplementaires, generalisees (mots-cles
+  // generiques, aucun texte propre a Auray repris ici -- la mesure reste
+  // redigee par Alain au moment de la validation, comme pour les 5
+  // premieres).
+  { theme: 'Interface VRD / Électricité — mâts d\'éclairage, câblage enterré', mots: ["mât d'éclairage", "mat d'eclairage", 'tirage des câbles', 'tirage des cables', 'raccordement électrique du réseau', 'raccordement electrique du reseau'] },
+  { theme: 'Nivellement / réception du terrain après démolition', mots: ['terrain nivelé', 'terrain nivele', 'réception du terrain', 'reception du terrain', 'nivellement du terrain'] },
+  { theme: 'Aciers en attente / zone de giration (interface gros œuvre - charpente)', mots: ['aciers en attente', "attente d'armatures", "attentes d'armatures", 'zone de giration', 'giration de la toupie'] },
+  { theme: 'Pose mécanique / raccordement électrique — consignation', mots: ['dispositif parachute', 'parachute de sécurité', 'parachute de securite', 'consignation électrique', 'consignation electrique', 'rideau métallique motorisé', 'rideau metallique motorise'] },
+  { theme: 'Réception du support avant pose d\'un équipement', mots: ['réception de la dalle', 'reception de la dalle', 'dalle support', 'avant pose des appareils', 'avant la pose des groupes'] },
 ];
 function extraireFaitsInterfacesCBT(texte) {
   var res = [];
