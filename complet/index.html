@@ -4510,7 +4510,17 @@ function repererClauseCBT(texte, motsCles) {
       // apparait dans la meme fenetre -- un sommaire enchaine plusieurs
       // titres a la suite, ce qu'un vrai paragraphe de clause ne fait
       // jamais juste apres son propre titre.
-      var ressembleSommaireSuite = /[IVXLC]{1,4}\s*[\-\u2013\u2014]\s*[A-Z\u00c0-\u00dd\u00c9]/.test(apresCheck);
+      // 01/12 (bug trouve par Alain sur le CBT VRD de Chalonnes) : ce test
+      // etait trop large -- il declenchait aussi quand la VRAIE clause est
+      // simplement suivie de la rubrique suivante du CBT ("...clôture de
+      // chantier jusqu'à la fin des travaux de VRD. III -- NETTOYAGE DU
+      // CHANTIER"), ce qui est l'enchainement normal d'un document, pas un
+      // sommaire. Un vrai sommaire enchaine ses titres SANS phrase complete
+      // entre eux (jamais de point) ; une vraie clause se termine par une
+      // phrase (point) avant que le titre suivant commence. On exige donc
+      // qu'aucun point ne separe le mot-cle du titre romain detecte.
+      var matchSommaireSuite = apresCheck.match(/[IVXLC]{1,4}\s*[\-\u2013\u2014]\s*[A-Z\u00c0-\u00dd\u00c9]/);
+      var ressembleSommaireSuite = matchSommaireSuite ? apresCheck.slice(0, matchSommaireSuite.index).indexOf('.') === -1 : false;
       if (ressembleSommaire || ressembleSommaireSuite) { posDepart = p + mc.length; continue; }
       // 13/11 (bug trouve par Alain sur les plans du chantier Auray, mot-cle
       // "portail") : un plan de masse/PIC a souvent un cartouche (indices de
@@ -4540,7 +4550,17 @@ function repererClauseCBT(texte, motsCles) {
       // "chantier" apparaisse a proximite (100 car. avant/apres) pour
       // qu'une occurrence de "portail" seul soit retenue comme une clause
       // de cloture de chantier ; sinon on passe a l'occurrence suivante.
-      if (mc === 'portail') {
+      // 01/12 (meme session, Chalonnes) : meme defaut constate sur les
+      // AUTRES mots-cles bruts de PLANS_CLOTURE_MOTS -- "CLOTURES PANNEAUX
+      // RIGIDES EXISTANT" / "CLÔTURES EN SIMPLE TORSION" sont des legendes
+      // d'elevation architecturale (clôture DEFINITIVE du batiment, parmi
+      // bardage/toiture/garde-corps), pas une clause de cloture de chantier
+      // -- meme risque que "portail" vu plus haut. On applique le meme
+      // garde-fou a tous les mots-cles bruts/generiques de cette liste
+      // (jamais aux mots-cles CBT, qui integrent deja "de chantier" dans
+      // la phrase recherchee et n'ont donc pas ce probleme).
+      var MOTS_CLOTURE_GENERIQUES = ['cloture', 'clôture', 'palissade', 'grillage', 'heras', 'portail'];
+      if (MOTS_CLOTURE_GENERIQUES.indexOf(mc) !== -1) {
         var fenPortail = texte.slice(Math.max(0, p - 100), Math.min(texte.length, p + mc.length + 100)).toLowerCase();
         if (fenPortail.indexOf('chantier') === -1) { posDepart = p + mc.length; continue; }
       }
@@ -12132,7 +12152,17 @@ function reperePourMotsCles(texte, motsCles) {
       // apparait dans la meme fenetre -- un sommaire enchaine plusieurs
       // titres a la suite, ce qu'un vrai paragraphe de clause ne fait
       // jamais juste apres son propre titre.
-      var ressembleSommaireSuite = /[IVXLC]{1,4}\s*[\-\u2013\u2014]\s*[A-Z\u00c0-\u00dd\u00c9]/.test(apresCheck);
+      // 01/12 (bug trouve par Alain sur le CBT VRD de Chalonnes) : ce test
+      // etait trop large -- il declenchait aussi quand la VRAIE clause est
+      // simplement suivie de la rubrique suivante du CBT ("...clôture de
+      // chantier jusqu'à la fin des travaux de VRD. III -- NETTOYAGE DU
+      // CHANTIER"), ce qui est l'enchainement normal d'un document, pas un
+      // sommaire. Un vrai sommaire enchaine ses titres SANS phrase complete
+      // entre eux (jamais de point) ; une vraie clause se termine par une
+      // phrase (point) avant que le titre suivant commence. On exige donc
+      // qu'aucun point ne separe le mot-cle du titre romain detecte.
+      var matchSommaireSuite = apresCheck.match(/[IVXLC]{1,4}\s*[\-\u2013\u2014]\s*[A-Z\u00c0-\u00dd\u00c9]/);
+      var ressembleSommaireSuite = matchSommaireSuite ? apresCheck.slice(0, matchSommaireSuite.index).indexOf('.') === -1 : false;
       if (ressembleSommaire || ressembleSommaireSuite) { posDepart = p + mc.length; continue; }
       pos = p;
       break;
