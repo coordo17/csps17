@@ -9123,11 +9123,13 @@ function corpsSection3PGCNatif(data, faits) {
   }
 
   // Continuité de la clôture de chantier
+  // 01/12 (demande d'Alain, relecture PGC Chalonnes) : citer ici, mot pour
+  // mot, le texte de cloture deja affiche au §2 ("Acces et cloture du
+  // chantier") faisait doublon litteral dans le document -- retire la
+  // citation, garde seulement la regle de continuite (generique, jamais
+  // dependante d'un extrait de document).
   b += wH2('Continuité de la clôture de chantier');
-  var pl = faits.plans || {};
-  var clotureSourcePGC = (faits.cbt && faits.cbt.cloture) || pl.cloture || '';
-  var phraseAttribution = clotureSourcePGC ? (' Attribution relevée dans les documents du chantier : ' + clotureSourcePGC + '.') : '';
-  b += wP('La fermeture du site est maintenue sans interruption pendant toute la durée du chantier. Lorsque la responsabilité de la clôture passe d\'un lot à un autre, une réunion de coordination entre les deux lots concernés précède le relais, afin qu\'aucune période du chantier ne reste sans clôture.' + phraseAttribution, {sz:18, spacing:80, color:'475569'});
+  b += wP('La fermeture du site est maintenue sans interruption pendant toute la durée du chantier. Lorsque la responsabilité de la clôture passe d\'un lot à un autre, une réunion de coordination entre les deux lots concernés précède le relais, afin qu\'aucune période du chantier ne reste sans clôture.', {sz:18, spacing:80, color:'475569'});
 
   // Réseaux connus + sujétions DT-DICT
   b += wH2('Réseaux connus');
