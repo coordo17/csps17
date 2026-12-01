@@ -9363,7 +9363,7 @@ function ciblerLexiquePGCNatif(bodyComplet, lignesLexique){
 function corpsTableMatieresNatif(){
   var b = '';
   b += wH('Sommaire');
-  var annexes = ['1. fiche « En cas d\'urgence »', '2. travaux de terrassement', '3. installations sanitaires', '4. cadre pour établir le PPSPS'];
+  var annexes = ['1. fiche « En cas d\'urgence »', '2. travaux de terrassement', '3. installations sanitaires', '4. cadre pour établir le PPSPS', '5. désignation de sous-traitant'];
   var sections = [
     '0. Note préliminaire',
     '1. Renseignements administratifs (R.4532-44, 1°)',
@@ -9659,25 +9659,16 @@ function corpsAnnexePPSPSNatif(){
   return b;
 }
 
-// [Portage PGC Etape 4 - 12/11] Annexe 5 : formulaire de designation de
-// sous-traitant au coordonnateur SPS -- champs vides, a completer a la main
-// (comme chez Harmo), jamais pre-rempli avec des donnees devinees.
-function corpsAnnexeDesignationSousTraitantNatif(nomChantier){
+// [Portage PGC Etape 4 - 12/11] Annexe 5 : regle d'organisation sur la
+// designation de sous-traitant au coordonnateur SPS.
+// 01/12 (demande d'Alain, relecture PGC Chalonnes) : le formulaire a
+// champs vides a ete retire (ne gerait qu'UN SEUL sous-traitant, pas une
+// annexe reglementaire standard) -- mais Alain veut garder le titre et le
+// texte de regle d'organisation, qu'il juge utile tel quel.
+function corpsAnnexeDesignationSousTraitantNatif(){
   var b = '';
   b += wH('Annexe 5 — Désignation de sous-traitant au coordonnateur SPS');
   b += wP('Règle d\'organisation propre à l\'opération : ces informations sont adressées au coordonnateur au minimum 21 jours avant l\'intervention prévue du sous-traitant, indépendamment des démarches effectuées auprès du maître d\'ouvrage. Cette échéance ne se substitue pas aux délais réglementaires applicables au PPSPS.',{sz:18,spacing:100,color:'64748b'});
-  b += wFL('Nom du chantier', nomChantier || '');
-  b += wFL('Entreprise déclarante', '');
-  b += wFL('Nom du sous-traitant', '');
-  b += wFL('Adresse', '');
-  b += wFL('Téléphone', '');
-  b += wFL('Représenté par', '');
-  b += wFL('Travaux confiés', '');
-  b += wFL('Date prévisionnelle d\'intervention', '');
-  b += wFL('Durée prévisionnelle', '');
-  b += wFL('Coordonnées sur site', '');
-  b += wP(' ',{sz:8});
-  b += wP('Fait à ________________________, le ________________________',{sz:20,spacing:100});
   b += wSep();
   return b;
 }
@@ -10082,13 +10073,11 @@ function genererPGCNatif(ref){
     body += corpsAnnexeTerrassementNatif();
     body += corpsAnnexeSanitairesNatif();
     body += corpsAnnexePPSPSNatif();
-    // 01/12 (demande d'Alain, relecture PGC Chalonnes) : annexe retiree --
-    // formulaire pour un SEUL sous-traitant (pas de notion de plusieurs
-    // sous-traitants pour une meme entreprise), et pas une annexe
-    // reglementaire standard d'un PGC (contrairement aux 4 precedentes) ;
-    // Alain confirme que Fred ne la met pas non plus. Fonction
-    // corpsAnnexeDesignationSousTraitantNatif() gardee dans le code,
-    // simplement plus appelee.
+    // 01/12 (demande d'Alain, relecture PGC Chalonnes) : le formulaire a
+    // champs vides est retire (un seul sous-traitant possible, pas une
+    // annexe reglementaire standard), mais Alain garde le titre et le
+    // texte de regle d'organisation -- cf. corpsAnnexeDesignationSousTraitantNatif.
+    body += corpsAnnexeDesignationSousTraitantNatif();
 
     body = ciblerLexiquePGCNatif(body, LIGNES_LEXIQUE_PGC);
 
