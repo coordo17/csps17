@@ -9974,15 +9974,12 @@ function genererPGCNatif(ref){
       if (clotureTexteDoc) body += wLi('Clôture / périmètre : ' + clotureTexteDoc);
     }
 
-    // Observations relevees sur les plans (pt.7, 26/11) : quelques legendes
-    // de PIC curatees et utiles (cf. PLANS_OBSERVATIONS_MOTS), jamais une
-    // liste exhaustive -- voir la note dans le catalogue sur la version
-    // Harmo de ce chantier, trop bruitee.
-    if (pl.observations && pl.observations.length) {
-      if (sectionsVides) { body += wH('2. Organisation générale, diagnostics et contraintes'); sectionsVides = false; }
-      body += wP('Observations relevées sur les plans', {b:true,sz:20,spacing:60});
-      pl.observations.forEach(function(o){ if (o) body += wLi(o); });
-    }
+    // Observations relevees sur les plans (pt.7, 26/11 ; retire de
+    // l'impression le 01/12 a la demande d'Alain -- texte issu de
+    // repererPassagesMultiples trop bruite/peu fiable pour un PGC officiel
+    // (legendes de plan CAD mal segmentees). Le champ de saisie et
+    // l'extraction automatique restent dans le formulaire Plans (pl.observations
+    // existe toujours), seule l'impression dans le corps du PGC est retiree.
 
     // Plan d'Installation de Chantier (PIC) -- [30/11, demande d'Alain,
     // conformite au PGC de Fred St-Mars] texte reglementaire fixe, toujours
