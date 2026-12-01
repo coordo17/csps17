@@ -7332,6 +7332,7 @@ function showHistoriqueDoc(ref) {
         + (estPiece ? '<a href="#" onclick="reclasserPieceHistorique(\'' + e.id + '\', \'' + ref + '\'); return false;" title="Deplacer vers une autre categorie de piece" style="font-size:13px;text-decoration:none;user-select:none;">&#128194;</a>' : '')
         + (ref === 'PLAN' ? ('<a href="#" onclick="relireCePlanningDepuisHistorique(\'' + e.id + '\'); return false;" title="Relire ce fichier avec le parseur actuel (recalcule ses lots/co-activites, sans dependre de \'Relire le chantier\')" style="font-size:11px;color:var(--blue-mid);text-decoration:underline;white-space:nowrap;">Relire</a>') : '')
         + (ref === 'PLANS' ? ('<a href="#" onclick="relireCePlanDepuisHistorique(\'' + e.id + '\'); return false;" title="Relire ce fichier avec l\'extraction actuelle (acces/cloture/observations), sans dependre de \'Relire le chantier\' ni du statut deja-lu" style="font-size:11px;color:var(--blue-mid);text-decoration:underline;white-space:nowrap;">Relire</a>') : '')
+        + (ref === 'CBT' ? ('<a href="#" onclick="relireCeCBTDepuisHistorique(\'' + e.id + '\'); return false;" title="Relire ce fichier avec l\'extraction actuelle (dechets/base vie/exploitation/energie/stockages/cloture), utile apres un correctif du reperage automatique" style="font-size:11px;color:var(--blue-mid);text-decoration:underline;white-space:nowrap;">Relire</a>') : '')
         + (ref === 'PLAN' ? ('<a href="#" onclick="toggleExclurePlanning(\'' + e.id + '\'); return false;" title="' + (e.exclurePlanning ? 'Reinclure ce planning dans les calculs de co-activite' : 'Exclure ce planning des calculs (remplace par une version plus recente)') + '" style="font-size:11px;color:' + (e.exclurePlanning ? '#166534' : '#b91c1c') + ';text-decoration:underline;white-space:nowrap;">' + (e.exclurePlanning ? 'Reinclure' : 'Exclure') + '</a>') : '')
         + '<a href="#" onclick="supprimerPieceHistorique(\'' + e.id + '\', \'' + ref + '\'); return false;" title="Supprimer cette ligne (et son fichier)" style="font-size:13px;text-decoration:none;user-select:none;">&#128465;</a>'
         + '</div>';
@@ -7364,6 +7365,19 @@ function relireCePlanDepuisHistorique(entryId) {
   var entry = (affaire.rjc || []).find(function (e) { return e.id === entryId; });
   if (!entry) return;
   relireDocumentPlansAuto(entry);
+}
+// 01/12 (demande d'Alain, relecture PGC Chalonnes) : meme principe que
+// relireCePlanDepuisHistorique ci-dessus, pour les CBT -- l'historique des
+// CBT n'avait aucun lien "Relire" (seulement regarder/envoyer par
+// mail/deplacer/supprimer), alors qu'un correctif de repererClauseCBT (ex :
+// le fix du 01/12 sur le CBT VRD) ne peut ressortir pour un CBT deja depose
+// que si on peut le relire explicitement depuis son historique.
+function relireCeCBTDepuisHistorique(entryId) {
+  var affaire = currentAffaireObj();
+  if (!affaire) return;
+  var entry = (affaire.rjc || []).find(function (e) { return e.id === entryId; });
+  if (!entry) return;
+  relireDocumentCBTAuto(entry);
 }
 function toggleExclurePlanning(entryId) {
   var affaire = currentAffaireObj();
