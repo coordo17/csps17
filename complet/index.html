@@ -5429,10 +5429,12 @@ function compresserRepetitionsMotCle(extrait, mc) {
   var motEchappe = mc.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   var reRepetition = new RegExp('(?:' + motEchappe + '[\\s,;.]*){2,}', 'gi');
   var sortie = extrait.replace(reRepetition, function (bloc) {
-    var reCompte = new RegExp(motEchappe, 'gi');
-    var nb = (bloc.match(reCompte) || []).length;
     var libelle = mc.charAt(0).toUpperCase() + mc.slice(1);
-    return libelle + ' (répété ' + nb + ' fois à cet endroit) ';
+    // 01/12 (demande d'Alain, suite a sa relecture du PGC Chalonnes) :
+    // "(répété N fois à cet endroit)" se lit comme un message de debug,
+    // pas comme une phrase de PGC -- reformule en langage normal, sans le
+    // compte brut.
+    return libelle + ' (signalé à plusieurs endroits du plan) ';
   });
   return tronquerRepetitionCoupeeEnFinDextrait(sortie.replace(/\s+/g, ' ').trim(), mc);
 }
