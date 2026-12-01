@@ -7258,6 +7258,7 @@ function showHistoriqueDoc(ref) {
         + ((e.fichierPath || e.fichierData) ? '<a href="#" onclick="envoyerDocMoi(\'' + e.id + '\'); return false;" title="M\'envoyer ce fichier par email (pour transfert)" style="font-size:13px;text-decoration:none;user-select:none;">&#9993;</a>' : '')
         + (estPiece ? '<a href="#" onclick="reclasserPieceHistorique(\'' + e.id + '\', \'' + ref + '\'); return false;" title="Deplacer vers une autre categorie de piece" style="font-size:13px;text-decoration:none;user-select:none;">&#128194;</a>' : '')
         + (ref === 'PLAN' ? ('<a href="#" onclick="relireCePlanningDepuisHistorique(\'' + e.id + '\'); return false;" title="Relire ce fichier avec le parseur actuel (recalcule ses lots/co-activites, sans dependre de \'Relire le chantier\')" style="font-size:11px;color:var(--blue-mid);text-decoration:underline;white-space:nowrap;">Relire</a>') : '')
+        + (ref === 'PLANS' ? ('<a href="#" onclick="relireCePlanDepuisHistorique(\'' + e.id + '\'); return false;" title="Relire ce fichier avec l\'extraction actuelle (acces/cloture/observations), sans dependre de \'Relire le chantier\' ni du statut deja-lu" style="font-size:11px;color:var(--blue-mid);text-decoration:underline;white-space:nowrap;">Relire</a>') : '')
         + (ref === 'PLAN' ? ('<a href="#" onclick="toggleExclurePlanning(\'' + e.id + '\'); return false;" title="' + (e.exclurePlanning ? 'Reinclure ce planning dans les calculs de co-activite' : 'Exclure ce planning des calculs (remplace par une version plus recente)') + '" style="font-size:11px;color:' + (e.exclurePlanning ? '#166534' : '#b91c1c') + ';text-decoration:underline;white-space:nowrap;">' + (e.exclurePlanning ? 'Reinclure' : 'Exclure') + '</a>') : '')
         + '<a href="#" onclick="supprimerPieceHistorique(\'' + e.id + '\', \'' + ref + '\'); return false;" title="Supprimer cette ligne (et son fichier)" style="font-size:13px;text-decoration:none;user-select:none;">&#128465;</a>'
         + '</div>';
@@ -7276,6 +7277,20 @@ function relireCePlanningDepuisHistorique(entryId) {
   var entry = (affaire.rjc || []).find(function (e) { return e.id === entryId; });
   if (!entry) return;
   relireDocumentPlanningAuto(entry);
+}
+// 01/12 (meme principe que relireCePlanningDepuisHistorique) : relit un
+// plan/PIC precis depuis l'historique, meme s'il est deja marque comme lu
+// (documentsLus) -- jusqu'ici, un document Plans deja lu ne reapparaissait
+// plus jamais dans "Relire le chantier" (qui ne liste que les documents
+// JAMAIS lus), donc un correctif de l'extraction ne pouvait ressortir pour
+// aucun document deja valide. isRelecture=true fait apparaitre la nouvelle
+// proposition a cote de l'ancienne si elles different (cf. ouvrirFaitsPlans).
+function relireCePlanDepuisHistorique(entryId) {
+  var affaire = currentAffaireObj();
+  if (!affaire) return;
+  var entry = (affaire.rjc || []).find(function (e) { return e.id === entryId; });
+  if (!entry) return;
+  relireDocumentPlansAuto(entry);
 }
 function toggleExclurePlanning(entryId) {
   var affaire = currentAffaireObj();
