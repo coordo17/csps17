@@ -89,7 +89,7 @@ utilisez bien le bouton **"💾 Sauvegardes"** décrit ci-dessus.
 
 ## Copie de secours sur le disque D:\
 
-En complément de GitHub, une copie complète de ce dossier a été faite sur le disque D:\ le 23/11/2026, dans `D:\Léo\Sauvegardes_2026-11-23\`. Cette copie est une photo à cette date : elle ne se met pas à jour toute seule — il faudra la refaire (ou demander à Claude de la refaire) de temps en temps si vous voulez qu'elle reste à jour.
+En complément de GitHub, une copie complète de ce dossier a été faite sur le disque D:\ le 02/12/2026, dans `D:\Léo\Sauvegardes_2026-12-02\`. Cette copie est une photo à cette date : elle ne se met pas à jour toute seule — il faudra la refaire (ou demander à Claude de la refaire) de temps en temps si vous voulez qu'elle reste à jour.
 
 ## Sauvegarde des affaires, classée par affaire, sur le disque D:\
 
