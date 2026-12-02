@@ -4612,7 +4612,16 @@ function repererClauseCBT(texte, motsCles) {
     // suivi d'une majuscule ou d'un chiffre) ou un repere de titre, a
     // l'interieur d'une fenetre large de garde-fou (600 car. max), et on
     // s'arrete la plutot que d'aller jusqu'au bout de la fenetre.
+    // 02/12 (demande d'Alain, legende de plan illisible) : si une coupure de
+    // paragraphe (double saut de ligne) se trouve entre "debut" et le
+    // mot-cle, on resserre "debut" juste apres -- on ne remonte jamais dans
+    // un bloc/legende precedent sans rapport. Sans effet sur le texte
+    // standard (jamais de "\n\n" en dehors de l'extraction mise en page).
+    var coupureAvantCBT = texte.lastIndexOf('\n\n', pos);
+    if (coupureAvantCBT !== -1 && coupureAvantCBT >= debut) { debut = coupureAvantCBT + 2; relPos = pos - debut; }
     var finGarde = Math.min(texte.length, pos + 600);
+    var coupureApresCBT = texte.indexOf('\n\n', pos);
+    if (coupureApresCBT !== -1 && coupureApresCBT < finGarde) finGarde = coupureApresCBT;
     var brut = texte.slice(debut, finGarde);
     var apresMotCle = brut.slice(relPos);
     // 27/11 (bug trouve par Alain sur le CBT VRD de Pont l'Abbe) : le
@@ -4984,6 +4993,97 @@ var CHAMPS_ASSISTANT_DEPOUILLEMENT = [
 // PLANS comme avant cet assistant. Un document illisible (scanne sans OCR,
 // corrompu...) est silencieusement ignore POUR L'ASSISTANT SEULEMENT : il
 // reste normalement visible et telechargeable dans l'onglet Documents.
+// 02/12 (demande d'Alain, legende de plan illisible dans l'assistant de
+// depouillement) : extraireTexteFichier() (utilisee PARTOUT dans l'appli,
+// deja testee et validee) recolle tous les items de texte d'une page PDF
+// avec un simple espace, DANS L'ORDRE OU pdf.js LES RESTITUE -- un ordre
+// qui suit le flux interne du fichier, pas forcement la disposition
+// visuelle. Sur un document de texte (CBT, PPSPS...) les deux se
+// confondent presque toujours ; sur un PLAN/PIC, des etiquettes et
+// cotations eparpillees a des endroits tres differents de la page se
+// retrouvent recollees sans AUCUN rapport en une seule "phrase" illisible
+// (ex. constate par Alain : "N 3,30 Limite de propriete ENTREE Stockage
+// au sol... SORTIE recul = 5 m..." -- plusieurs etiquettes distinctes du
+// dessin, mises bout a bout).
+//
+// Cette fonction, utilisee UNIQUEMENT par l'assistant de depouillement
+// (jamais ailleurs dans l'appli, qui garde son comportement actuel
+// inchange), reconstruit le texte en respectant la position REELLE de
+// chaque item sur la page : les items regroupes sur une meme ligne
+// (ecart vertical faible) sont joints par un espace normal (ou un espace
+// plus large si l'ecart horizontal est important, signe de colonnes
+// distinctes) ; un changement de ligne devient un saut de ligne simple ;
+// un ecart vertical nettement plus grand qu'une interligne normale
+// devient un SAUT DE PARAGRAPHE ("\n\n"), qui marque un vrai changement
+// de bloc/legende. repererClauseCBT et repererPassagesMultiples
+// (modifies ci-dessus) ne laissent alors plus jamais une fenetre
+// d'extraction franchir un tel saut de paragraphe.
+async function extrairePdfMiseEnPage(file) {
+  var ab = await file.arrayBuffer();
+  var pdf = await pdfjsLib.getDocument({ data: ab }).promise;
+  var maxPages = Math.min(pdf.numPages, 100);
+  var texteTotal = '';
+  for (var i = 1; i <= maxPages; i++) {
+    var page = await pdf.getPage(i);
+    var tc = await page.getTextContent();
+    var items = (tc.items || []).filter(function (it) { return it.str; });
+    if (!items.length) continue;
+    // 1) tri par y decroissant (haut de page d'abord) -- tri numerique
+    // simple, toujours transitif.
+    items.sort(function (a, b) { return b.transform[5] - a.transform[5]; });
+    // 2) regroupement en lignes : deux items dont l'ecart vertical est
+    // faible (par rapport a la hauteur de caractere) sont la meme ligne.
+    var lignes = [];
+    var ligneCourante = [items[0]];
+    var yRef = items[0].transform[5];
+    for (var j = 1; j < items.length; j++) {
+      var it = items[j];
+      var h = Math.abs(it.transform[3]) || 10;
+      if (Math.abs(it.transform[5] - yRef) <= h * 0.6) {
+        ligneCourante.push(it);
+      } else {
+        lignes.push({ y: yRef, items: ligneCourante });
+        ligneCourante = [it];
+        yRef = it.transform[5];
+      }
+    }
+    lignes.push({ y: yRef, items: ligneCourante });
+    // 3) a l'interieur de chaque ligne, tri de gauche a droite.
+    lignes.forEach(function (l) { l.items.sort(function (a, b) { return a.transform[4] - b.transform[4]; }); });
+    var hauteurMoyenne = items.reduce(function (s, it) { return s + (Math.abs(it.transform[3]) || 10); }, 0) / items.length;
+    // 4) reconstruction texte par texte, ligne par ligne.
+    var pageTexte = '';
+    for (var k = 0; k < lignes.length; k++) {
+      if (k > 0) {
+        var ecartY = Math.abs(lignes[k].y - lignes[k - 1].y);
+        pageTexte += (ecartY > hauteurMoyenne * 3) ? '\n\n' : '\n';
+      }
+      var finXPrecedent = null;
+      lignes[k].items.forEach(function (it) {
+        var h = Math.abs(it.transform[3]) || 10;
+        if (finXPrecedent !== null) {
+          var ecartX = it.transform[4] - finXPrecedent;
+          pageTexte += (ecartX > h * 4) ? '   ' : ' ';
+        }
+        pageTexte += it.str;
+        finXPrecedent = it.transform[4] + (it.width || it.str.length * h * 0.5);
+      });
+    }
+    texteTotal += pageTexte + '\n\n';
+  }
+  // PDF scanne (aucune couche texte) : repli sur extraireTexteFichier, qui
+  // gere deja l'OCR (serveur puis Tesseract local).
+  if (texteTotal.replace(/\s/g, '').length < 30) return await extraireTexteFichier(file);
+  return corrigeMotsCoupesParEspaceParasite(texteTotal);
+}
+// PDF -> extraction mise en page (ci-dessus) ; tout autre format (.docx,
+// .txt...) -> lecture standard inchangee (mammoth.js produit deja du
+// texte courant, la reconstruction par position n'a pas de sens ici).
+async function _extraireTextePourAssistant(file) {
+  var nom = (file.name || '').toLowerCase();
+  if (nom.endsWith('.pdf')) return await extrairePdfMiseEnPage(file);
+  return await extraireTexteFichier(file);
+}
 async function extraireTextesTousDocuments(affaire, onProgress) {
   var entrees = (affaire.rjc || []).filter(function (e) { return e.fichierPath || e.fichierData; });
   var textes = [];
@@ -5001,7 +5101,7 @@ async function extraireTextesTousDocuments(affaire, onProgress) {
       }
       var nomFichier = e.fichierNom || e.ref || ('document-' + (i + 1));
       var file = new File([blob], nomFichier, { type: e.fichierType || blob.type || '' });
-      var texte = await extraireTexteFichier(file);
+      var texte = await _extraireTextePourAssistant(file);
       if (texte && texte.replace(/\s/g, '').length >= 30) {
         textes.push({ nom: nomFichier, texte: texte, entryId: e.id });
       }
@@ -5879,6 +5979,15 @@ function repererPassagesMultiples(texte, motsCles, maxResultats) {
     var mcMin = mc.toLowerCase(), pos = texteMin.indexOf(mcMin), nbPourCeMot = 0;
     while (pos !== -1 && resultats.length < (maxResultats || 8) && nbPourCeMot < PLAFOND_PAR_MOT) {
       var debut = Math.max(0, pos - 50), fin = Math.min(texte.length, pos + mcMin.length + 150);
+      // 02/12 (demande d'Alain, legende de plan illisible) : meme garde-fou
+      // que repererClauseCBT -- ne jamais franchir une coupure de
+      // paragraphe (cf. extrairePdfMiseEnPage). No-op sur le texte produit
+      // par l'extraction standard (jamais de "\n\n" en dehors de la mise
+      // en page), donc aucun changement pour les autres appelants.
+      var coupureAvant = texte.lastIndexOf('\n\n', pos);
+      if (coupureAvant !== -1 && coupureAvant >= debut) debut = coupureAvant + 2;
+      var coupureApres = texte.indexOf('\n\n', pos);
+      if (coupureApres !== -1 && coupureApres < fin) fin = coupureApres;
       while (debut > 0 && !/\s/.test(texte.charAt(debut))) debut--;
       while (fin < texte.length && !/\s/.test(texte.charAt(fin))) fin++;
       var extrait = texte.slice(debut, fin).replace(/\s+/g, ' ').trim();
