@@ -4931,6 +4931,17 @@ var PLANS_CLOTURE_MOTS = ['cloture', 'clôture', 'palissade', 'grillage', 'heras
 // avec un rapport de depollution annexe au meme fichier, resultat tres
 // bruite) : on ne vise que des legendes de PIC genuinement utiles, jamais
 // une liste exhaustive de mots-cles.
+// 02/12 (assistant de depouillement guide "tout sur tout") : les 8 champs
+// unifies ci-dessous (faits.acces, faits.cloture, faits.dechets,
+// faits.base_vie, faits.exploitation, faits.energie, faits.stockages,
+// faits.observations) sont remplis par le nouvel assistant et sont
+// PRIORITAIRES partout ou le PGC/FIC lisait jusqu'ici faits.cbt.X ou
+// faits.plans.X. Ces anciens emplacements restent lus en repli pour les
+// affaires qui n'ont pas (encore) ete repassees dans l'assistant -- rien
+// n'est perdu, rien n'est ecrase sans relecture.
+function valeurChampUnifie(nouveau, ancien) {
+  return (nouveau && String(nouveau).trim()) ? nouveau : (ancien || '');
+}
 var PLANS_OBSERVATIONS_MOTS = ['stockage au sol', 'vitesse limitee', 'vitesse limitée', 'cheminement pieton', 'cheminement piéton', 'zone de livraison', 'aire de livraison', 'zone de dechargement', 'zone de déchargement', 'sens de circulation', 'aire de retournement'];
 async function ouvrirFaitsPlansDepuisFichier(file, entryId) {
   var affaire = currentAffaireObj();
@@ -7046,6 +7057,16 @@ function affaireFaits(affaire) {
   if (!affaire.faits.cbt.interfacesLues) affaire.faits.cbt.interfacesLues = [];
   if (!affaire.faits.plans.documentsLus) affaire.faits.plans.documentsLus = [];
   if (!affaire.faits.plans.observations) affaire.faits.plans.observations = [];
+  // 02/12 : champs unifies de l'assistant de depouillement, voir
+  // valeurChampUnifie() ci-dessus.
+  if (affaire.faits.acces === undefined) affaire.faits.acces = '';
+  if (affaire.faits.cloture === undefined) affaire.faits.cloture = '';
+  if (affaire.faits.dechets === undefined) affaire.faits.dechets = '';
+  if (affaire.faits.base_vie === undefined) affaire.faits.base_vie = '';
+  if (affaire.faits.exploitation === undefined) affaire.faits.exploitation = '';
+  if (affaire.faits.energie === undefined) affaire.faits.energie = '';
+  if (affaire.faits.stockages === undefined) affaire.faits.stockages = '';
+  if (!affaire.faits.observations) affaire.faits.observations = [];
   if (!affaire.faits.alertesPlanning) affaire.faits.alertesPlanning = [];
   if (!affaire.faits.plans) affaire.faits.plans = faitsVierges().plans;
   if (!affaire.faits.cbtPoints) affaire.faits.cbtPoints = {};
@@ -9243,7 +9264,8 @@ function corpsSection3PGCNatif(data, faits) {
   // d) Gestion des déchets et décombres
   var cbt = faits.cbt || {};
   var paragraphesDechets = [];
-  if (cbt.dechets) paragraphesDechets.push('Gestion des déchets : ' + cbt.dechets);
+  var dechetsTexte3d = valeurChampUnifie(faits.dechets, cbt.dechets);
+  if (dechetsTexte3d) paragraphesDechets.push('Gestion des déchets : ' + dechetsTexte3d);
   paragraphesDechets.push('Aucun matériau ni gravois n\'est jeté depuis une hauteur en dehors d\'une goulotte ou d\'un dispositif d\'évacuation fermé aboutissant dans une benne.');
   b = _blocCategorieRisqueNatif(b, 'd', 'Gestion des déchets et décombres (R.4532-44-3°-d)', paragraphesDechets);
 
@@ -10022,21 +10044,24 @@ function genererPGCNatif(ref){
     // 2.3 Dechets et installations de chantier (CBT : infos communes a toutes
     // les entreprises, cf. ouvrirFaitsCBT)
     var cbt = faits.cbt || {};
-    if (cbt.dechets || cbt.base_vie) {
+    var dechetsTexte = valeurChampUnifie(faits.dechets, cbt.dechets);
+    var baseVieTexte = valeurChampUnifie(faits.base_vie, cbt.base_vie);
+    if (dechetsTexte || baseVieTexte) {
       if (sectionsVides) { body += wH('2. Organisation générale, diagnostics et contraintes'); sectionsVides = false; }
       body += wP('Déchets et installations de chantier', {b:true,sz:20,spacing:60});
-      if (cbt.dechets) body += wLi('Gestion des déchets : ' + cbt.dechets);
-      if (cbt.base_vie) body += wLi('Base vie / installations de chantier : ' + cbt.base_vie);
+      if (dechetsTexte) body += wLi('Gestion des déchets : ' + dechetsTexte);
+      if (baseVieTexte) body += wLi('Base vie / installations de chantier : ' + baseVieTexte);
     }
 
     // 2.4 Acces et cloture du chantier (Plans/PIC, cf. ouvrirFaitsPlans --
     // priorite au CBT (cf. ouvrirFaitsCBT) si rempli, plus fiable/propre)
     var pl = faits.plans || {};
-    var clotureTexteDoc = (faits.cbt && faits.cbt.cloture) || pl.cloture || '';
-    if (pl.acces || clotureTexteDoc) {
+    var accesTexte = valeurChampUnifie(faits.acces, pl.acces);
+    var clotureTexteDoc = valeurChampUnifie(faits.cloture, (faits.cbt && faits.cbt.cloture) || pl.cloture || '');
+    if (accesTexte || clotureTexteDoc) {
       if (sectionsVides) { body += wH('2. Organisation générale, diagnostics et contraintes'); sectionsVides = false; }
       body += wP('Accès et clôture du chantier', {b:true,sz:20,spacing:60});
-      if (pl.acces) body += wLi('Accès chantier : ' + pl.acces);
+      if (accesTexte) body += wLi('Accès chantier : ' + accesTexte);
       if (clotureTexteDoc) body += wLi('Clôture / périmètre : ' + clotureTexteDoc);
     }
 
@@ -14855,13 +14880,13 @@ function genFormulaireFIC() {
   html2 += '<div class="terrain-section-header" style="background:#d97706;">&#128196; Section I — Explications du PGC & Constats in situ</div>';
   html2 += '<div class="terrain-section-body">';
   html2 += '<p style="font-size:12px;color:var(--text-light);margin-bottom:12px;">Dispositions du PGC, par theme -- pre-remplies quand un CBT ou un plan depose en contenait un passage repere (texte reel, a verifier), sinon a completer a la main. La colonne attendue par Fred ("Constat in situ") est le champ lui-meme : relisez et corrigez selon ce que vous observez sur place.</p>';
-  html2 += fieldRow('Site en exploitation / plan de prevention', 'fic-cat3-exploitation', 'textarea', 'Ex: Agence ouverte pendant les travaux, horaires...', cbtFaits.exploitation || '');
-  html2 += fieldRow('🚗 Accès & Véhicules', 'fic-cat3-acces', 'textarea', 'Ex: Accès depuis la voie communale...', plansFaits.acces || '');
-  html2 += fieldRow('Sécurisation / Clôture', 'fic-cat3-securisation', 'textarea', 'Ex: Site fermé, portail verrouillé...', cbtFaits.cloture || plansFaits.cloture || '');
-  html2 += fieldRow('Hygiène & Base vie', 'fic-cat3-hygiene', 'textarea', 'Ex: Utilisation des installations présentes...', cbtFaits.base_vie || '');
-  html2 += fieldRow('Énergie Provisoire', 'fic-cat3-energie', 'textarea', 'Ex: Points électriques protégés par différentiel...', cbtFaits.energie || '');
-  html2 += fieldRow('Stockages', 'fic-cat3-stockages', 'textarea', 'Ex: Stockages dans la cour, pas sur domaine public...', cbtFaits.stockages || '');
-  html2 += fieldRow('Déchets & Bennes', 'fic-cat3-dechets', 'textarea', 'Ex: Pas de bennes communes, nettoyage fin de journée...', cbtFaits.dechets || '');
+  html2 += fieldRow('Site en exploitation / plan de prevention', 'fic-cat3-exploitation', 'textarea', 'Ex: Agence ouverte pendant les travaux, horaires...', valeurChampUnifie(faitsSectionI.exploitation, cbtFaits.exploitation));
+  html2 += fieldRow('🚗 Accès & Véhicules', 'fic-cat3-acces', 'textarea', 'Ex: Accès depuis la voie communale...', valeurChampUnifie(faitsSectionI.acces, plansFaits.acces));
+  html2 += fieldRow('Sécurisation / Clôture', 'fic-cat3-securisation', 'textarea', 'Ex: Site fermé, portail verrouillé...', valeurChampUnifie(faitsSectionI.cloture, cbtFaits.cloture || plansFaits.cloture));
+  html2 += fieldRow('Hygiène & Base vie', 'fic-cat3-hygiene', 'textarea', 'Ex: Utilisation des installations présentes...', valeurChampUnifie(faitsSectionI.base_vie, cbtFaits.base_vie));
+  html2 += fieldRow('Énergie Provisoire', 'fic-cat3-energie', 'textarea', 'Ex: Points électriques protégés par différentiel...', valeurChampUnifie(faitsSectionI.energie, cbtFaits.energie));
+  html2 += fieldRow('Stockages', 'fic-cat3-stockages', 'textarea', 'Ex: Stockages dans la cour, pas sur domaine public...', valeurChampUnifie(faitsSectionI.stockages, cbtFaits.stockages));
+  html2 += fieldRow('Déchets & Bennes', 'fic-cat3-dechets', 'textarea', 'Ex: Pas de bennes communes, nettoyage fin de journée...', valeurChampUnifie(faitsSectionI.dechets, cbtFaits.dechets));
   html2 += fieldRow('Secours', 'fic-cat3-secours', 'textarea', 'Ex: SST présent, trousse médicale à charge EE...', secoursTexteDefault);
   html2 += '</div></div>';
 
@@ -14904,12 +14929,14 @@ function genFormulaireFIC() {
   // (faitsTerrain.cbt, cf. ouvrirFaitsCBT) -- jamais un defaut invente,
   // seulement ce qui a ete saisi/valide par Alain pour CE chantier. Repli
   // sur les anciens emplacements pour les affaires anterieures a cet ajout.
-  if (faitsTerrain.cbt.base_vie) obsAuto.push('Base vie : ' + faitsTerrain.cbt.base_vie);
+  var baseVieTerrain = valeurChampUnifie(faitsTerrain.base_vie, faitsTerrain.cbt.base_vie);
+  if (baseVieTerrain) obsAuto.push('Base vie : ' + baseVieTerrain);
   else {
     var aggObs = (typeof agregerElementsPGC === 'function') ? agregerElementsPGC(terrainAffaire) : null;
     if (aggObs && aggObs.base_vie) obsAuto.push('Base vie : ' + aggObs.base_vie);
   }
-  if (faitsTerrain.cbt.dechets) obsAuto.push('Gestion des dechets : ' + faitsTerrain.cbt.dechets);
+  var dechetsTerrain = valeurChampUnifie(faitsTerrain.dechets, faitsTerrain.cbt.dechets);
+  if (dechetsTerrain) obsAuto.push('Gestion des dechets : ' + dechetsTerrain);
   else if (terrainAffaire.dechetsGestion) obsAuto.push('Gestion des dechets : ' + terrainAffaire.dechetsGestion);
   if (faitsTerrain.contraintes.synthese) obsAuto.push('Contraintes du site : ' + faitsTerrain.contraintes.synthese);
   // Alertes critiques du planning (05/11) : point critique a ne pas rater
