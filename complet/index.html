@@ -3998,6 +3998,33 @@ function extraireZoneDepuisNomDiag(nomFichier) {
   if (m && m[1]) return m[1].replace(/_/g, ' ').trim();
   return '';
 }
+// 02/12 (demande d'Alain : la section "Diagnostics" du PGC etait trop
+// chargee en chiffres -- m2 par toiture, mg/cm2 par mur releve -- au point
+// de rendre illisible et de perdre la vue d'ensemble. Decision validee
+// avec lui : dans le PGC uniquement (la fiche de faits garde le detail
+// complet pour sa propre relecture), on n'affiche plus que les zones
+// concernees, sans aucun chiffre, avec un renvoi au rapport de repérage
+// joint en annexe pour le detail. Transformation texte deterministe --
+// jamais d'invention, seulement un retrait des fragments numeriques
+// connus (format fige par repererPresenceAmiante/repererPresencePlomb).
+function simplifierLocalisationPourPGC(localisation) {
+  if (!localisation) return '';
+  var vus = [];
+  localisation.split(/\s*;\s*/).filter(function (s) { return s; }).forEach(function (item) {
+    var simplifie = item
+      // amiante : " — 520 m2" / " - 1,5 m2"
+      .replace(/\s*[\u2014-]?\s*[0-9]+(?:[.,][0-9]+)?\s*m2\b/gi, '')
+      // plomb : " (1,20 mg/cm²)"
+      .replace(/\s*\([0-9]+(?:[.,][0-9]+)?\s*mg\/cm\u00b2\)/gi, '')
+      // plomb : coupe apres la zone/piece, retire le detail mur/materiau
+      // (tout ce qui suit le premier tiret cadratin restant)
+      .replace(/\s*\u2014\s*[\s\S]*$/, '')
+      .trim();
+    if (!simplifie) simplifie = '(zone non précisée)';
+    if (vus.indexOf(simplifie) === -1) vus.push(simplifie);
+  });
+  return vus.join(' ; ');
+}
 // Fusionne deux listes de libelles "a ; b ; c" (format utilise par
 // repererPresenceAmiante/repererPresencePlomb) sans jamais effacer ce qui
 // existe deja -- seulement ajouter les libelles absents (dedoublonnage par
@@ -10501,20 +10528,24 @@ function genererPGCNatif(ref){
     var am = faits.amiante || {}, pb = faits.plomb || {};
     var lignesDiag = [];
     if (am.source) {
+      var amZones = simplifierLocalisationPourPGC(am.localisation);
       lignesDiag.push('Amiante : ' + (am.presence ? 'repéré' : 'non repéré')
-        + (am.localisation ? ' — ' + am.localisation : '')
+        + (amZones ? ' — zones concernées : ' + amZones : '')
         + (am.raat_date ? ' — RAAT du ' + am.raat_date : '')
         + (am.bureau ? ' — ' + am.bureau : '')
         + (am.ss4_obligatoire ? ' — Sous-section 4 (SS4) obligatoire' : '')
-        + (am.fin_desamiantage ? ' — fin de désamiantage prévue le ' + am.fin_desamiantage : ''));
+        + (am.fin_desamiantage ? ' — fin de désamiantage prévue le ' + am.fin_desamiantage : '')
+        + (am.presence ? ' — se référer au rapport de repérage amiante joint en annexe pour le détail des surfaces et matériaux.' : ''));
     } else {
       lignesDiag.push('Amiante : aucun rapport de repérage avant travaux n\'a été transmis à ce jour.');
     }
     if (pb.source) {
+      var pbZones = simplifierLocalisationPourPGC(pb.localisation);
       lignesDiag.push('Plomb : ' + (pb.presence ? 'détecté' : 'non détecté')
-        + (pb.localisation ? ' — ' + pb.localisation : '')
+        + (pbZones ? ' — zones concernées : ' + pbZones : '')
         + (pb.date_rapport ? ' — rapport du ' + pb.date_rapport : '')
-        + (pb.bureau ? ' — ' + pb.bureau : ''));
+        + (pb.bureau ? ' — ' + pb.bureau : '')
+        + (pb.presence ? ' — se référer au rapport de repérage plomb (CREP) joint en annexe pour le détail des mesures.' : ''));
     } else {
       lignesDiag.push('Plomb : aucun rapport de diagnostic n\'a été transmis à ce jour.');
     }
