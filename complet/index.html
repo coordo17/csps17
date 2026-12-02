@@ -6822,6 +6822,38 @@ async function ocrViaServeur(pdf) {
   return texteTotal;
 }
 
+// 02/12 (bug trouve par Alain sur le CBT Gros Oeuvre de Chalonnes, champ
+// "base vie" de l'assistant de depouillement) : pdf.js decoupe parfois un
+// seul mot en plusieurs "items" de texte (changement de police/espacement
+// de justification), et extraireTexteFichier les rejoint avec un espace
+// systematique -- "Installations de chantier" devient alors "Instal
+// lations de chantier", ce qui empeche tout reperage par mot-cle (aucune
+// occurrence litterale du mot-cle dans le texte). On ne touche PAS au
+// texte en general (risque de recoller des mots qui n'ont rien a voir) :
+// on recherche seulement, dans tout le texte, deux mots adjacents separes
+// par un seul espace dont la concatenation reconstitue EXACTEMENT un mot
+// d'au moins 6 lettres present dans l'une des listes de mots-cles de
+// l'application -- un cas de coincidence est en pratique impossible pour
+// un mot de cette longueur, donc sans risque de faux recollement.
+function corrigeMotsCoupesParEspaceParasite(texte) {
+  if (!texte) return texte;
+  var listes = [CBT_DECHETS_MOTS, CBT_BASEVIE_MOTS, CBT_EXPLOITATION_MOTS, CBT_ENERGIE_MOTS, CBT_STOCKAGE_SITE_MOTS, CBT_CLOTURE_MOTS, PLANS_ACCES_MOTS, PLANS_CLOTURE_MOTS, PLANS_OBSERVATIONS_MOTS];
+  var tokensConnus = {};
+  listes.forEach(function(liste) {
+    liste.forEach(function(mc) {
+      mc.split(/\s+/).forEach(function(tok) {
+        var t = tok.replace(/[^a-zA-Z\u00c0-\u00ff'-]/g, '').toLowerCase();
+        if (t.length >= 6) tokensConnus[t] = true;
+      });
+    });
+  });
+  if (!Object.keys(tokensConnus).length) return texte;
+  return texte.replace(/([A-Za-zÀ-ÿ]{2,})\s([A-Za-zÀ-ÿ]{2,})/g, function(match, a, b) {
+    var colle = (a + b).toLowerCase();
+    return tokensConnus[colle] ? (a + b) : match;
+  });
+}
+
 async function extraireTexteFichier(file) {
   var nom = (file.name || '').toLowerCase();
   if (nom.endsWith('.pdf')) {
@@ -6840,7 +6872,7 @@ async function extraireTexteFichier(file) {
       showToast('PDF scanne detecte — lecture OCR en cours (patientez)...');
       try {
         var ocrG = await ocrViaServeur(pdf);
-        if (ocrG && ocrG.replace(/\s/g, '').length >= 30) return ocrG;
+        if (ocrG && ocrG.replace(/\s/g, '').length >= 30) return corrigeMotsCoupesParEspaceParasite(ocrG);
       } catch (eG) { /* serveur indisponible : on bascule sur Tesseract ci-dessous */ }
       if (typeof Tesseract !== 'undefined') {
         showToast('OCR local (Tesseract) en secours...');
@@ -6859,7 +6891,7 @@ async function extraireTexteFichier(file) {
         if (ocr.replace(/\s/g, '').length >= 30) t = ocr;
       }
     }
-    return t;
+    return corrigeMotsCoupesParEspaceParasite(t);
   }
   if (nom.endsWith('.docx')) {
     if (typeof mammoth === 'undefined') throw new Error('Lecture DOCX indisponible (mammoth.js non charge)');
