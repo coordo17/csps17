@@ -1157,6 +1157,7 @@
           <button type="button" class="btn btn-outline btn-sm" style="margin-left:4px;" onclick="ouvrirFaitsPlans()">Accès / Clôture (Plans)</button>
           <button type="button" class="btn btn-outline btn-sm" style="margin-left:4px;" onclick="document.getElementById('import-vrac-input').click()" title="Selectionnez un dossier entier (sous-dossiers compris) : CSPS17 classe chaque fichier automatiquement">&#128193; Importer un dossier</button>
           <input type="file" id="import-vrac-input" webkitdirectory directory multiple style="display:none;" onchange="importerDossierVrac(event)">
+          <button type="button" class="btn btn-primary btn-sm" style="margin-left:8px;" onclick="lancerAssistantDepouillement()">&#129517; Assistant de depouillement guide</button>
           <button type="button" class="btn btn-primary btn-sm" style="margin-left:8px;" onclick="relireChantier()">&#128269; Relire le chantier</button>
         </div>
         <div id="pieces-section" style="display:none;margin-bottom:20px;">
@@ -4943,6 +4944,318 @@ function valeurChampUnifie(nouveau, ancien) {
   return (nouveau && String(nouveau).trim()) ? nouveau : (ancien || '');
 }
 var PLANS_OBSERVATIONS_MOTS = ['stockage au sol', 'vitesse limitee', 'vitesse limitée', 'cheminement pieton', 'cheminement piéton', 'zone de livraison', 'aire de livraison', 'zone de dechargement', 'zone de déchargement', 'sens de circulation', 'aire de retournement'];
+
+// 02/12 (demande d'Alain, "assistant de pre-digestion") : assistant plein-
+// ecran, "tout sur tout" -- chaque champ cherche dans TOUS les documents
+// deposes au dossier (quelle que soit leur categorie), propose TOUTES les
+// occurrences trouvees (jamais de tri/filtrage automatique a la place
+// d'Alain, cf. ses precisions du 01/12), et n'enregistre que ce qu'il
+// valide lui-meme, champ par champ, dans un ecran dedie (pas une modale).
+// Remplace a terme la relecture eclatee par categorie (CBT/Plans separes
+// ci-dessus), qui reste disponible en secours.
+var CHAMPS_ASSISTANT_DEPOUILLEMENT = [
+  { id: 'acces', label: 'Acces au chantier', mots: function () { return PLANS_ACCES_MOTS; }, multi: false, placeholder: "Ex : Acces chantier par la voie communale, portail cote cour." },
+  { id: 'cloture', label: 'Cloture du chantier', mots: function () { return CBT_CLOTURE_MOTS.concat(PLANS_CLOTURE_MOTS); }, multi: false, placeholder: "Ex : Mise en place d'une cloture de chantier jusqu'a la fin des travaux de VRD." },
+  { id: 'base_vie', label: 'Base vie / installations de chantier', mots: function () { return CBT_BASEVIE_MOTS; }, multi: false, placeholder: "Ex : Vestiaires, sanitaires et refectoire mis en place des le demarrage." },
+  { id: 'dechets', label: 'Gestion des dechets', mots: function () { return CBT_DECHETS_MOTS; }, multi: false, placeholder: "Ex : Chaque entreprise evacue a ses frais ses propres dechets." },
+  { id: 'exploitation', label: 'Site en exploitation / plan de prevention', mots: function () { return CBT_EXPLOITATION_MOTS; }, multi: false, placeholder: "Ex : Agence ouverte pendant les travaux, clients/chariots prioritaires." },
+  { id: 'energie', label: 'Energie provisoire', mots: function () { return CBT_ENERGIE_MOTS; }, multi: false, placeholder: "Ex : Coffret provisoire fourni par le lot electricite." },
+  { id: 'stockages', label: 'Stockages', mots: function () { return CBT_STOCKAGE_SITE_MOTS; }, multi: false, placeholder: "Ex : Zone de stockage delimitee cote cour." },
+  { id: 'observations', label: 'Observations diverses (circulation, livraisons...)', mots: function () { return PLANS_OBSERVATIONS_MOTS; }, multi: true, placeholder: "Ex : Vitesse limitee a 10 km/h sur le chantier." }
+];
+
+// Lit le contenu de TOUS les documents deposes au dossier (quel que soit
+// leur type/categorie), un par un -- jamais seulement ceux de type CBT/
+// PLANS comme avant cet assistant. Un document illisible (scanne sans OCR,
+// corrompu...) est silencieusement ignore POUR L'ASSISTANT SEULEMENT : il
+// reste normalement visible et telechargeable dans l'onglet Documents.
+async function extraireTextesTousDocuments(affaire, onProgress) {
+  var entrees = (affaire.rjc || []).filter(function (e) { return e.fichierPath || e.fichierData; });
+  var textes = [];
+  for (var i = 0; i < entrees.length; i++) {
+    var e = entrees[i];
+    if (onProgress) onProgress(i + 1, entrees.length, e.fichierNom || e.ref || '');
+    try {
+      var blob;
+      if (e.fichierPath) {
+        var r = await fetch('/api/rjc-file?path=' + encodeURIComponent(e.fichierPath));
+        if (!r.ok) continue;
+        blob = await r.blob();
+      } else {
+        blob = dataUrlVersBlob(e.fichierData);
+      }
+      var nomFichier = e.fichierNom || e.ref || ('document-' + (i + 1));
+      var file = new File([blob], nomFichier, { type: e.fichierType || blob.type || '' });
+      var texte = await extraireTexteFichier(file);
+      if (texte && texte.replace(/\s/g, '').length >= 30) {
+        textes.push({ nom: nomFichier, texte: texte, entryId: e.id });
+      }
+    } catch (err) {
+      // Document non lisible : ignore pour l'assistant seulement.
+    }
+  }
+  return textes;
+}
+
+// Pour un champ donne, parcourt tous les textes de documents deja extraits
+// et renvoie TOUTES les occurrences trouvees (dedupliquees sur le texte
+// exact), chacune avec la liste de ses documents sources -- jamais de tri
+// ou de selection automatique a la place d'Alain.
+function collecterCandidatsChamp(textesDocuments, champDef) {
+  var mots = champDef.mots();
+  var candidats = [];
+  var index = {};
+  textesDocuments.forEach(function (doc) {
+    if (champDef.multi) {
+      var passages = repererPassagesMultiples(doc.texte, mots, 8) || [];
+      passages.forEach(function (p) {
+        var cle = p.trim().toLowerCase();
+        if (index[cle] === undefined) { index[cle] = candidats.length; candidats.push({ texte: p.trim(), sources: [doc.nom] }); }
+        else if (candidats[index[cle]].sources.indexOf(doc.nom) === -1) candidats[index[cle]].sources.push(doc.nom);
+      });
+    } else {
+      var p2 = repererClauseCBT(doc.texte, mots);
+      if (p2) {
+        var cle2 = p2.trim().toLowerCase();
+        if (index[cle2] === undefined) { index[cle2] = candidats.length; candidats.push({ texte: p2.trim(), sources: [doc.nom] }); }
+        else if (candidats[index[cle2]].sources.indexOf(doc.nom) === -1) candidats[index[cle2]].sources.push(doc.nom);
+      }
+    }
+  });
+  return candidats;
+}
+
+async function collecterTousCandidatsAssistant(affaire, onProgress) {
+  var textesDocuments = await extraireTextesTousDocuments(affaire, onProgress);
+  var candidatsParChamp = {};
+  CHAMPS_ASSISTANT_DEPOUILLEMENT.forEach(function (champDef) {
+    candidatsParChamp[champDef.id] = collecterCandidatsChamp(textesDocuments, champDef);
+  });
+  var nbDocumentsTotal = (affaire.rjc || []).filter(function (e) { return e.fichierPath || e.fichierData; }).length;
+  return { candidatsParChamp: candidatsParChamp, nbDocumentsLus: textesDocuments.length, nbDocumentsTotal: nbDocumentsTotal };
+}
+
+// ---------------------------------------------------------------------
+// Ecran plein-page (pas une modale, demande explicite d'Alain) : un champ
+// a la fois, navigation Precedent/Suivant, puis un recap final -- rien
+// n'est enregistre dans l'affaire avant que le recap soit valide.
+// ---------------------------------------------------------------------
+var _assistantDepouillementEtat = null;
+
+async function lancerAssistantDepouillement() {
+  var affaire = currentAffaireObj();
+  if (!affaire) { showToast("Ouvrez une affaire avant de lancer l'assistant", 'error'); return; }
+  var overlay = document.createElement('div');
+  overlay.id = 'assistant-depouillement-overlay';
+  overlay.style.cssText = 'position:fixed;inset:0;background:var(--white);z-index:9999;overflow:auto;';
+  overlay.innerHTML = '<div style="max-width:720px;margin:0 auto;padding:60px 20px;text-align:center;">'
+    + '<div style="font-size:40px;margin-bottom:16px;">&#128270;</div>'
+    + '<h2 style="color:var(--blue-dark);margin-bottom:8px;">Lecture de tous les documents du dossier...</h2>'
+    + '<p id="assistant-depouillement-progress" style="color:var(--text-light);font-size:14px;">Demarrage...</p>'
+    + '</div>';
+  document.body.appendChild(overlay);
+  try {
+    var resultat = await collecterTousCandidatsAssistant(affaire, function (i, total, nom) {
+      var p = document.getElementById('assistant-depouillement-progress');
+      if (p) p.textContent = 'Document ' + i + ' / ' + total + ' : ' + nom;
+    });
+    var faits = affaireFaits(affaire);
+    var reponses = {};
+    CHAMPS_ASSISTANT_DEPOUILLEMENT.forEach(function (champDef) {
+      // Pre-remplissage avec ce qui est deja enregistre -- une relecture ne
+      // doit jamais faire perdre un champ deja valide par Alain.
+      reponses[champDef.id] = champDef.multi ? (faits.observations || []).slice() : (faits[champDef.id] || '');
+    });
+    _assistantDepouillementEtat = {
+      affaireId: affaire.id,
+      candidatsParChamp: resultat.candidatsParChamp,
+      nbDocumentsLus: resultat.nbDocumentsLus,
+      nbDocumentsTotal: resultat.nbDocumentsTotal,
+      etapeIndex: 0,
+      reponses: reponses
+    };
+    afficherEcranAssistantDepouillement();
+  } catch (err) {
+    if (overlay.parentNode) overlay.parentNode.removeChild(overlay);
+    showToast('Erreur de lecture des documents : ' + err.message, 'error');
+  }
+}
+
+function fermerAssistantDepouillement() {
+  var overlay = document.getElementById('assistant-depouillement-overlay');
+  if (overlay && overlay.parentNode) overlay.parentNode.removeChild(overlay);
+  _assistantDepouillementEtat = null;
+}
+
+function _assistantDepouillementSauverTexteCourant() {
+  if (!_assistantDepouillementEtat) return;
+  var champDef = CHAMPS_ASSISTANT_DEPOUILLEMENT[_assistantDepouillementEtat.etapeIndex];
+  if (!champDef || champDef.multi) return;
+  var zone = document.getElementById('assistant-depouillement-texte');
+  if (zone) _assistantDepouillementEtat.reponses[champDef.id] = zone.value;
+}
+
+// Les gestionnaires ci-dessous prennent des INDEX (jamais le texte lui-meme
+// directement dans l'attribut onclick, pour ne pas avoir a echapper du
+// texte arbitraire de document dans du HTML/JS inline).
+function assistantDepouillementChoisirCandidat(indexCandidat) {
+  var champDef = CHAMPS_ASSISTANT_DEPOUILLEMENT[_assistantDepouillementEtat.etapeIndex];
+  var candidat = _assistantDepouillementEtat.candidatsParChamp[champDef.id][indexCandidat];
+  var zone = document.getElementById('assistant-depouillement-texte');
+  if (zone && candidat) zone.value = candidat.texte;
+}
+
+function assistantDepouillementToggleCandidatMulti(indexCandidat, coche) {
+  var champDef = CHAMPS_ASSISTANT_DEPOUILLEMENT[_assistantDepouillementEtat.etapeIndex];
+  var candidat = _assistantDepouillementEtat.candidatsParChamp[champDef.id][indexCandidat];
+  if (!candidat) return;
+  var liste = _assistantDepouillementEtat.reponses[champDef.id];
+  var idx = liste.indexOf(candidat.texte);
+  if (coche && idx === -1) liste.push(candidat.texte);
+  else if (!coche && idx !== -1) liste.splice(idx, 1);
+}
+
+function assistantDepouillementAjouterLibre() {
+  var champDef = CHAMPS_ASSISTANT_DEPOUILLEMENT[_assistantDepouillementEtat.etapeIndex];
+  var zone = document.getElementById('assistant-depouillement-libre');
+  if (!zone) return;
+  var texte = zone.value.trim();
+  if (!texte) return;
+  var liste = _assistantDepouillementEtat.reponses[champDef.id];
+  if (liste.indexOf(texte) === -1) liste.push(texte);
+  afficherEcranAssistantDepouillement();
+}
+
+function assistantDepouillementRetirerMulti(indexReponse) {
+  var champDef = CHAMPS_ASSISTANT_DEPOUILLEMENT[_assistantDepouillementEtat.etapeIndex];
+  var liste = _assistantDepouillementEtat.reponses[champDef.id];
+  if (indexReponse >= 0 && indexReponse < liste.length) liste.splice(indexReponse, 1);
+  afficherEcranAssistantDepouillement();
+}
+
+function assistantDepouillementSuivant() {
+  _assistantDepouillementSauverTexteCourant();
+  if (_assistantDepouillementEtat.etapeIndex <= CHAMPS_ASSISTANT_DEPOUILLEMENT.length) {
+    _assistantDepouillementEtat.etapeIndex++;
+    afficherEcranAssistantDepouillement();
+  }
+}
+function assistantDepouillementPrecedent() {
+  _assistantDepouillementSauverTexteCourant();
+  if (_assistantDepouillementEtat.etapeIndex > 0) {
+    _assistantDepouillementEtat.etapeIndex--;
+    afficherEcranAssistantDepouillement();
+  }
+}
+
+function afficherEcranAssistantDepouillement() {
+  var etat = _assistantDepouillementEtat;
+  var overlay = document.getElementById('assistant-depouillement-overlay');
+  if (!etat || !overlay) return;
+  var total = CHAMPS_ASSISTANT_DEPOUILLEMENT.length;
+  if (etat.etapeIndex >= total) { _rendreEcranRecapAssistant(overlay, etat); return; }
+  var champDef = CHAMPS_ASSISTANT_DEPOUILLEMENT[etat.etapeIndex];
+  var candidats = etat.candidatsParChamp[champDef.id] || [];
+  var valeurCourante = etat.reponses[champDef.id];
+
+  var html = '<div style="max-width:760px;margin:0 auto;padding:28px 20px 60px;">'
+    + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">'
+    + '<span style="font-size:13px;color:var(--text-light);">Champ ' + (etat.etapeIndex + 1) + ' / ' + total + ' — ' + etat.nbDocumentsLus + ' document(s) lu(s) sur ' + etat.nbDocumentsTotal + '</span>'
+    + '<button type="button" class="btn btn-outline btn-sm" onclick="fermerAssistantDepouillement()">&#10005; Fermer sans enregistrer</button>'
+    + '</div>'
+    + '<div style="height:6px;background:var(--border);border-radius:3px;margin:8px 0 20px;overflow:hidden;"><div style="height:100%;width:' + Math.round((etat.etapeIndex / total) * 100) + '%;background:var(--blue-dark);"></div></div>'
+    + '<h2 style="color:var(--blue-dark);margin-bottom:14px;">' + icEscAttr(champDef.label) + '</h2>';
+
+  if (!candidats.length) {
+    html += '<p style="color:var(--text-light);font-size:13px;margin-bottom:12px;">Aucun passage repere automatiquement dans les documents pour ce champ — a completer a la main si besoin, ou laisser vide.</p>';
+  } else {
+    html += '<p style="color:var(--text-light);font-size:13px;margin-bottom:10px;">Passages reperes dans les documents (a verifier, rien n\'est choisi a votre place) :</p>'
+      + '<div style="margin-bottom:16px;">'
+      + candidats.map(function (c, i) {
+          var idc = 'cand-' + i;
+          var checked = champDef.multi
+            ? (etat.reponses[champDef.id].indexOf(c.texte) !== -1 ? 'checked' : '')
+            : (valeurCourante === c.texte ? 'checked' : '');
+          var inputHtml = champDef.multi
+            ? '<input type="checkbox" id="' + idc + '" ' + checked + ' onchange="assistantDepouillementToggleCandidatMulti(' + i + ', this.checked)">'
+            : '<input type="radio" name="assistant-cand" id="' + idc + '" ' + checked + ' onclick="assistantDepouillementChoisirCandidat(' + i + ')">';
+          return '<label for="' + idc + '" style="display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--border);border-radius:8px;margin-bottom:8px;cursor:pointer;background:var(--blue-xl);">'
+            + inputHtml
+            + '<span style="font-size:13px;"><strong>' + icEscAttr(c.sources.join(', ')) + '</strong><br>' + icEscAttr(c.texte) + '</span></label>';
+        }).join('')
+      + '</div>';
+  }
+
+  if (champDef.multi) {
+    html += '<div style="margin-bottom:10px;"><label style="font-size:13px;font-weight:600;">Retenu pour ce champ (' + etat.reponses[champDef.id].length + ') :</label>'
+      + '<ul style="margin:6px 0;padding-left:0;list-style:none;">'
+      + etat.reponses[champDef.id].map(function (t, i) {
+          return '<li style="font-size:13px;padding:6px 10px;background:var(--blue-xl);border-radius:6px;margin-bottom:4px;display:flex;justify-content:space-between;gap:8px;"><span>' + icEscAttr(t) + '</span><button type="button" class="btn btn-outline btn-sm" onclick="assistantDepouillementRetirerMulti(' + i + ')">Retirer</button></li>';
+        }).join('')
+      + '</ul>'
+      + '<div style="display:flex;gap:8px;"><input id="assistant-depouillement-libre" type="text" placeholder="' + icEscAttr(champDef.placeholder) + '" style="flex:1;padding:8px;border:1px solid var(--border);border-radius:6px;font-family:inherit;">'
+      + '<button type="button" class="btn btn-outline btn-sm" onclick="assistantDepouillementAjouterLibre()">+ Ajouter</button></div>';
+  } else {
+    html += '<div style="margin-top:4px;"><label style="font-size:13px;font-weight:600;">Texte retenu (modifiable) :</label>'
+      + '<textarea id="assistant-depouillement-texte" rows="3" style="width:100%;padding:10px;border:1px solid var(--border);border-radius:6px;font-family:inherit;margin-top:6px;" placeholder="' + icEscAttr(champDef.placeholder) + '">' + icEscAttr(valeurCourante || '') + '</textarea></div>';
+  }
+
+  html += '<div style="display:flex;justify-content:space-between;margin-top:24px;">'
+    + '<button type="button" class="btn btn-outline" ' + (etat.etapeIndex === 0 ? 'disabled' : '') + ' onclick="assistantDepouillementPrecedent()">&#9664; Precedent</button>'
+    + '<button type="button" class="btn btn-primary" onclick="assistantDepouillementSuivant()">' + (etat.etapeIndex === total - 1 ? 'Voir le recapitulatif &#9654;' : 'Suivant &#9654;') + '</button>'
+    + '</div>'
+    + '</div>';
+  overlay.innerHTML = html;
+}
+
+function _rendreEcranRecapAssistant(overlay, etat) {
+  var html = '<div style="max-width:760px;margin:0 auto;padding:28px 20px 60px;">'
+    + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">'
+    + '<h2 style="color:var(--blue-dark);margin:0;">Recapitulatif avant enregistrement</h2>'
+    + '<button type="button" class="btn btn-outline btn-sm" onclick="fermerAssistantDepouillement()">&#10005; Fermer sans enregistrer</button>'
+    + '</div>';
+  CHAMPS_ASSISTANT_DEPOUILLEMENT.forEach(function (champDef, i) {
+    var val = etat.reponses[champDef.id];
+    var texteAffiche = champDef.multi
+      ? (val.length ? val.map(function (t) { return '• ' + icEscAttr(t); }).join('<br>') : '<em style="color:var(--text-light);">(vide)</em>')
+      : (val ? icEscAttr(val) : '<em style="color:var(--text-light);">(vide)</em>');
+    html += '<div style="margin-bottom:14px;padding:12px 14px;border:1px solid var(--border);border-radius:8px;">'
+      + '<div style="display:flex;justify-content:space-between;align-items:center;"><strong style="font-size:14px;">' + icEscAttr(champDef.label) + '</strong>'
+      + '<button type="button" class="btn btn-outline btn-sm" onclick="_assistantDepouillementRevenir(' + i + ')">Modifier</button></div>'
+      + '<div style="font-size:13px;margin-top:6px;">' + texteAffiche + '</div>'
+      + '</div>';
+  });
+  html += '<div style="display:flex;justify-content:space-between;margin-top:24px;">'
+    + '<button type="button" class="btn btn-outline" onclick="assistantDepouillementPrecedent()">&#9664; Precedent</button>'
+    + '<button type="button" class="btn btn-primary" onclick="assistantDepouillementEnregistrer()">&#128190; Enregistrer</button>'
+    + '</div>'
+    + '</div>';
+  overlay.innerHTML = html;
+}
+
+function _assistantDepouillementRevenir(index) {
+  _assistantDepouillementEtat.etapeIndex = index;
+  afficherEcranAssistantDepouillement();
+}
+
+function assistantDepouillementEnregistrer() {
+  var affaire = currentAffaireObj();
+  if (!affaire || affaire.id !== _assistantDepouillementEtat.affaireId) {
+    showToast("L'affaire a change entretemps, rien n'a ete enregistre", 'error');
+    return;
+  }
+  var faits = affaireFaits(affaire);
+  CHAMPS_ASSISTANT_DEPOUILLEMENT.forEach(function (champDef) {
+    var val = _assistantDepouillementEtat.reponses[champDef.id];
+    if (champDef.multi) faits.observations = val.slice();
+    else faits[champDef.id] = (val || '').trim();
+  });
+  persistAffaires();
+  fermerAssistantDepouillement();
+  showToast('Assistant de depouillement : champs enregistres', 'success');
+  if (typeof renderDocsGrid === 'function') renderDocsGrid();
+}
+
 async function ouvrirFaitsPlansDepuisFichier(file, entryId) {
   var affaire = currentAffaireObj();
   if (!affaire) { showToast('Ouvrez une affaire avant de deposer un plan', 'error'); return; }
