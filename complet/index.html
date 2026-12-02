@@ -4982,7 +4982,8 @@ var CHAMPS_ASSISTANT_DEPOUILLEMENT = [
   { id: 'cloture', label: 'Cloture du chantier', mots: function () { return CBT_CLOTURE_MOTS.concat(PLANS_CLOTURE_MOTS); }, multi: false, placeholder: "Ex : Mise en place d'une cloture de chantier jusqu'a la fin des travaux de VRD." },
   { id: 'base_vie', label: 'Base vie / installations de chantier', mots: function () { return CBT_BASEVIE_MOTS; }, multi: false, placeholder: "Ex : Vestiaires, sanitaires et refectoire mis en place des le demarrage." },
   { id: 'dechets', label: 'Gestion des dechets', mots: function () { return CBT_DECHETS_MOTS; }, multi: false, placeholder: "Ex : Chaque entreprise evacue a ses frais ses propres dechets." },
-  { id: 'exploitation', label: 'Site en exploitation / plan de prevention', mots: function () { return CBT_EXPLOITATION_MOTS; }, multi: false, placeholder: "Ex : Agence ouverte pendant les travaux, clients/chariots prioritaires." },
+  { id: 'exploitation', label: 'Site en exploitation / plan de prevention', mots: function () { return CBT_EXPLOITATION_MOTS; }, multi: false, placeholder: "Ex : Agence ouverte pendant les travaux, clients/chariots prioritaires.",
+    suggestionVide: "En l'absence de precision contraire dans les documents transmis par les entreprises, la vitesse de circulation des vehicules et engins est limitee a 10 km/h sur l'ensemble des voies de circulation du chantier, reduite a l'allure du pas a proximite des zones de croisement avec les pietons, des acces et des zones de stockage, conformement a l'article R4323-54 du Code du travail (vitesse adaptee lors des deplacements) et aux voies de circulation definies en application de l'article R4532-14 du meme code." },
   { id: 'energie', label: 'Energie provisoire', mots: function () { return CBT_ENERGIE_MOTS; }, multi: false, placeholder: "Ex : Coffret provisoire fourni par le lot electricite." },
   { id: 'stockages', label: 'Stockages', mots: function () { return CBT_STOCKAGE_SITE_MOTS; }, multi: false, placeholder: "Ex : Zone de stockage delimitee cote cour." },
   { id: 'observations', label: 'Observations diverses (circulation, livraisons...)', mots: function () { return PLANS_OBSERVATIONS_MOTS; }, multi: true, placeholder: "Ex : Vitesse limitee a 10 km/h sur le chantier." }
@@ -5270,6 +5271,14 @@ function _assistantDepouillementSauverTexteCourant() {
 // Les gestionnaires ci-dessous prennent des INDEX (jamais le texte lui-meme
 // directement dans l'attribut onclick, pour ne pas avoir a echapper du
 // texte arbitraire de document dans du HTML/JS inline).
+function assistantDepouillementUtiliserSuggestion() {
+  var etat = _assistantDepouillementEtat;
+  var champDef = CHAMPS_ASSISTANT_DEPOUILLEMENT[etat.etapeIndex];
+  if (!champDef || !champDef.suggestionVide || champDef.multi) return;
+  var zone = document.getElementById('assistant-depouillement-texte');
+  if (zone) zone.value = champDef.suggestionVide;
+}
+
 function assistantDepouillementChoisirCandidat(indexCandidat) {
   var champDef = CHAMPS_ASSISTANT_DEPOUILLEMENT[_assistantDepouillementEtat.etapeIndex];
   var candidat = _assistantDepouillementEtat.candidatsParChamp[champDef.id][indexCandidat];
@@ -5340,6 +5349,13 @@ function afficherEcranAssistantDepouillement() {
 
   if (!candidats.length) {
     html += '<p style="color:var(--text-light);font-size:13px;margin-bottom:12px;">Aucun passage repere automatiquement dans les documents pour ce champ — a completer a la main si besoin, ou laisser vide.</p>';
+    if (champDef.suggestionVide) {
+      html += '<div style="padding:10px 12px;border:1px dashed var(--border);border-radius:8px;margin-bottom:16px;background:#fffbe6;">'
+        + '<p style="font-size:12px;color:var(--text-light);margin:0 0 6px;"><strong>Suggestion (base legale / bonnes pratiques)</strong> — a verifier et adapter au chantier, n\'est jamais choisie a votre place :</p>'
+        + '<p style="font-size:13px;margin:0 0 8px;">' + icEscAttr(champDef.suggestionVide) + '</p>'
+        + '<button type="button" class="btn btn-outline btn-sm" onclick="assistantDepouillementUtiliserSuggestion()">Utiliser cette suggestion comme point de depart</button>'
+        + '</div>';
+    }
   } else {
     html += '<p style="color:var(--text-light);font-size:13px;margin-bottom:10px;">Passages reperes dans les documents (a verifier, rien n\'est choisi a votre place) :</p>'
       + '<div style="margin-bottom:16px;">'
