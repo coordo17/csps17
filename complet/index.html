@@ -4565,6 +4565,21 @@ function repererClauseCBT(texte, motsCles) {
         var fenPortail = texte.slice(Math.max(0, p - 100), Math.min(texte.length, p + mc.length + 100)).toLowerCase();
         if (fenPortail.indexOf('chantier') === -1) { posDepart = p + mc.length; continue; }
       }
+      // 02/12 (bug trouve par Alain, assistant de depouillement sur
+      // Chalonnes) : "plan de prevention" est un vrai mot-cle CBT_EXPLOITATION_MOTS
+      // (site en exploitation pendant les travaux), mais la MEME formulation
+      // apparait aussi, sans rapport, dans le tableau de controle standard
+      // des rapports de diagnostic amiante/plomb ("Plan de prevention
+      // realise avant intervention sur site -- Oui / Non / Sans Objet"),
+      // qui parle du plan de prevention du BUREAU DE DIAGNOSTIC pour SA
+      // PROPRE intervention, jamais de l'exploitation du site pendant le
+      // chantier. On exclut l'occurrence si ce vocabulaire de rapport de
+      // diagnostic apparait a proximite.
+      var MOTS_PLAN_PREVENTION_AMBIGUS = ['plan de prevention', 'plan de prévention'];
+      if (MOTS_PLAN_PREVENTION_AMBIGUS.indexOf(mc) !== -1) {
+        var fenDiag = texte.slice(Math.max(0, p - 300), Math.min(texte.length, p + mc.length + 300)).toLowerCase();
+        if (/sans objet|pr[ée]l[èe]vement|amiante|plomb|diagnostic/.test(fenDiag)) { posDepart = p + mc.length; continue; }
+      }
       pos = p;
       break;
     }
@@ -5001,6 +5016,71 @@ async function extraireTextesTousDocuments(affaire, onProgress) {
 // et renvoie TOUTES les occurrences trouvees (dedupliquees sur le texte
 // exact), chacune avec la liste de ses documents sources -- jamais de tri
 // ou de selection automatique a la place d'Alain.
+// 02/12 (bug trouve par Alain, assistant de depouillement sur Chalonnes,
+// champ "Observations diverses") : une meme legende de plan ("Stockage au
+// sol (signale a plusieurs endroits du plan)...") revient, avec un contexte
+// de quelques chiffres de cotation legerement different a chaque fois, sur
+// quasiment CHAQUE plan/coupe/elevation du dossier -- la deduplication par
+// texte EXACT (ci-dessous, cle/index) ne fusionnait donc rien, et le champ
+// se retrouvait inonde de dizaines de propositions quasi identiques,
+// illisible pour Alain. On ajoute une 2e passe de similarite : deux extraits
+// dont l'ensemble des mots significatifs (hors chiffres/mots de 1-2 lettres,
+// accents ignores pour la comparaison SEULEMENT) se recouvre a au moins 60%
+// (indice de Jaccard) sont consideres comme la meme information repetee --
+// on garde alors le texte le plus court (en general le moins charge de
+// bruit de cotation) et on cumule les sources.
+function _motsSignificatifsPourSimilitude(texte) {
+  return texte.toLowerCase()
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .split(/\s+/)
+    .filter(function (m) { return m.length >= 3 && !/^[0-9]+$/.test(m); });
+}
+// 02/12 (affine le 1er essai, meme bug) : un indice de Jaccard classique
+// (intersection / UNION) penalise trop les cas ou un extrait est juste une
+// fenetre plus LONGUE ou plus COURTE de la meme information (ex : la
+// fenetre qui s'arrete juste avant "STOCKAGE AU SOL" final vs celle qui
+// l'inclut) -- l'union grandit avec la taille du plus long, faisant chuter
+// l'indice meme quand TOUS les mots du plus court sont dans le plus long.
+// On utilise donc un indice de RECOUVREMENT (intersection / plus PETIT des
+// deux ensembles) : vaut 1.0 des qu'un extrait est entierement contenu
+// (en mots significatifs) dans l'autre, et reste bas pour deux clauses
+// reellement differentes (verifie sur les cas reels dechets/observations
+// de Chalonnes).
+function _similariteJaccard(motsA, motsB) {
+  var ensembleA = {}; motsA.forEach(function (m) { ensembleA[m] = true; });
+  var ensembleB = {}; motsB.forEach(function (m) { ensembleB[m] = true; });
+  var clesA = Object.keys(ensembleA), clesB = Object.keys(ensembleB);
+  if (!clesA.length || !clesB.length) return 0;
+  var inter = clesA.filter(function (m) { return ensembleB[m]; }).length;
+  var tailleMin = Math.min(clesA.length, clesB.length);
+  return tailleMin ? inter / tailleMin : 0;
+}
+var SEUIL_SIMILITUDE_CANDIDATS = 0.6;
+function _ajouterCandidatAvecFusion(candidats, index, texteBrut, nomDoc) {
+  var texte = texteBrut.trim();
+  if (!texte) return;
+  var cle = texte.toLowerCase();
+  if (index[cle] !== undefined) {
+    if (candidats[index[cle]].sources.indexOf(nomDoc) === -1) candidats[index[cle]].sources.push(nomDoc);
+    return;
+  }
+  var motsNouveau = _motsSignificatifsPourSimilitude(texte);
+  for (var i = 0; i < candidats.length; i++) {
+    var sim = _similariteJaccard(motsNouveau, _motsSignificatifsPourSimilitude(candidats[i].texte));
+    if (sim >= SEUIL_SIMILITUDE_CANDIDATS) {
+      // Meme information repetee : on garde le texte le plus court (moins
+      // de bruit de cotation autour de la meme legende/clause), on cumule
+      // les sources.
+      if (texte.length < candidats[i].texte.length) candidats[i].texte = texte;
+      if (candidats[i].sources.indexOf(nomDoc) === -1) candidats[i].sources.push(nomDoc);
+      index[cle] = i;
+      return;
+    }
+  }
+  index[cle] = candidats.length;
+  candidats.push({ texte: texte, sources: [nomDoc] });
+}
 function collecterCandidatsChamp(textesDocuments, champDef) {
   var mots = champDef.mots();
   var candidats = [];
@@ -5008,18 +5088,10 @@ function collecterCandidatsChamp(textesDocuments, champDef) {
   textesDocuments.forEach(function (doc) {
     if (champDef.multi) {
       var passages = repererPassagesMultiples(doc.texte, mots, 8) || [];
-      passages.forEach(function (p) {
-        var cle = p.trim().toLowerCase();
-        if (index[cle] === undefined) { index[cle] = candidats.length; candidats.push({ texte: p.trim(), sources: [doc.nom] }); }
-        else if (candidats[index[cle]].sources.indexOf(doc.nom) === -1) candidats[index[cle]].sources.push(doc.nom);
-      });
+      passages.forEach(function (p) { _ajouterCandidatAvecFusion(candidats, index, p, doc.nom); });
     } else {
       var p2 = repererClauseCBT(doc.texte, mots);
-      if (p2) {
-        var cle2 = p2.trim().toLowerCase();
-        if (index[cle2] === undefined) { index[cle2] = candidats.length; candidats.push({ texte: p2.trim(), sources: [doc.nom] }); }
-        else if (candidats[index[cle2]].sources.indexOf(doc.nom) === -1) candidats[index[cle2]].sources.push(doc.nom);
-      }
+      if (p2) _ajouterCandidatAvecFusion(candidats, index, p2, doc.nom);
     }
   });
   return candidats;
