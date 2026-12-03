@@ -6833,10 +6833,24 @@ function ouvrirPeriodesPlanning() {
   } else {
     periodes.forEach(function (p, i) {
       var aff = _libellePeriodePourAffichage(p);
+      // [03/12, demande d'Alain, portage d'Harmo] Si Alain n'a encore
+      // redige aucune mesure pour cette periode, on propose a titre
+      // indicatif une mesure deduite des paires de lots actifs (cf.
+      // icSuggererMesureCoactivitePeriode) -- jamais si une mesure existe
+      // deja. Rien n'est enregistre tant qu'Alain n'a pas clique sur le
+      // bouton Enregistrer de cette fiche, comme avant.
+      var mesureAffichee = p.mesure || '';
+      var estSuggestion = false;
+      if (!mesureAffichee) {
+        mesureAffichee = icSuggererMesureCoactivitePeriode(p.lots);
+        estSuggestion = !!mesureAffichee;
+      }
+      var styleTextarea = 'width:100%;padding:8px;border:1px solid var(--border);border-radius:6px;font-family:inherit;' + (estSuggestion ? 'background:#fffbe6;' : '');
+      var titreTextarea = estSuggestion ? ' title="Propose automatiquement d\'apres les lots actifs sur cette periode -- a verifier, puis a enregistrer."' : '';
       html += '<div style="border:1px solid var(--border);border-radius:6px;padding:10px;margin-bottom:8px;">'
         + '<div style="font-weight:700;color:var(--blue-dark);margin-bottom:2px;">' + icEscAttr(aff.periode) + '</div>'
         + '<div style="font-size:12.5px;color:var(--text-light);margin-bottom:6px;">' + icEscAttr(aff.intervenants) + '</div>'
-        + '<textarea id="pp-mesure-' + i + '" rows="2" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:6px;font-family:inherit;" placeholder="Mesure cle retenue pour cette periode (facultatif)">' + icEscAttr(p.mesure || '') + '</textarea>'
+        + '<textarea id="pp-mesure-' + i + '" rows="2" style="' + styleTextarea + '"' + titreTextarea + ' placeholder="Mesure cle retenue pour cette periode (facultatif)">' + icEscAttr(mesureAffichee) + '</textarea>'
         + '</div>';
     });
   }
@@ -14770,6 +14784,111 @@ function icMetiersDuLot(lot) { // = detecterMetiersMultiples d'Harmo
   return Object.keys(IC_METIER_MOTS).filter(function (k) {
     return IC_METIER_MOTS[k].some(function (mot) { return t.indexOf(icNormTxt(mot)) >= 0; });
   });
+}
+// [03/12, demande d'Alain, portage d'Harmo] Mesures de coordination pour
+// une paire de lots en co-activite -- meme mecanisme qu'Harmo
+// (MESURES_COACTIVITE_TYPES / MESURES_COACTIVITE_PAIRES /
+// determinerMesureCoactivite, valide par Alain sur plusieurs chantiers
+// cote Harmo), adapte a icMetiersDuLot/IC_METIERS_RISQUES deja presents
+// cote CSPS17 (portage deja fait pour les fiches-risques metiers). Jamais
+// de case vide : repli generique si aucun trait ni aucune paire connue.
+var IC_MESURES_COACTIVITE_TYPES = {
+  amiante_confinement: "Les travaux à risque d'exposition amiante ou plomb sont réalisés dans une zone totalement isolée, sans aucune co-activité avec ce lot pendant la durée de l'intervention.",
+  superposition: "Le phasage est organisé pour qu'aucun des deux lots n'intervienne sous un poste de travail en élévation de l'autre. Si une superposition subsiste, la zone au sol sous le poste de travail en élévation est interdite d'accès par un dispositif physique.",
+  nuisance: "Le lot à l'origine du bruit, de la poussière ou d'un produit gênant protège lui-même l'autre lot exposé — en priorité par une protection collective — et peut décaler ses travaux en dehors des horaires habituels du chantier si nécessaire.",
+  engin_lourd: "Le planning est organisé pour éviter les interférences entre engins de levage ou de terrassement des deux lots. En cas d'usage simultané de la même zone, une convention entre les entreprises précise les priorités et les zones interdites.",
+  point_chaud: "Les travaux par point chaud d'un lot sont signalés à l'autre lot avant leur démarrage, avec permis de feu et extincteur à proximité, en tenant compte de la présence de matériaux inflammables liés à l'activité du lot voisin.",
+  generique: "Une information mutuelle est organisée entre ces deux lots avant le démarrage de leurs interventions respectives, avec inspection commune si nécessaire pour ajuster les modes opératoires."
+};
+// [03/12, suite] Table fixe des paires de metiers connues -- reprise mot
+// pour mot de la table Harmo (MESURES_COACTIVITE_PAIRES, relue par Alain
+// le 23/09 puis completee les 24/09, 19/10), a une exception pres :
+// l'ancien metier fusionne 'menuiserie_metallerie' d'Harmo correspond, cote
+// CSPS17, au lot scinde 'vitrerie_miroiterie' (09/11 -- la seule paire
+// concernee traite de poses de vitrages/chassis, pas de bois ni de
+// serrurerie). Paire inconnue = comportement inchange (repli generique).
+var IC_MESURES_COACTIVITE_PAIRES = (function () {
+  var liste = [
+    ['électricité', 'terrassement_vrd', 'Câbles tirés dans les fourreaux posés par le lot VRD : l\'électricien n\'intervient dans une tranchée qu\'une fois celle-ci sécurisée par le lot VRD (blindage ou parois aménagées selon l\'article R.4534-24, balisage, moyens de franchissement) ; pas de circulation d\'engins du VRD en bord de tranchée occupée ; DT-DICT et marquage-piquetage respectés avant tout terrassement (articles R.554-25 et R.554-27 du Code de l\'environnement) ; raccordements réalisés hors tension et consignés — mesures de coordination.'],
+    ['électricité', 'second_oeuvre', 'Gaines, boîtiers et réseaux posés avant la fermeture des cloisons et plafonds ou la pose des revêtements, selon un ordonnancement arrêté en réunion de chantier ; un seul lot en élévation par zone ; câbles en attente hors tension et repérés avant l\'intervention du lot suivant — mesures de coordination.'],
+    ['plomberie_cvc', 'second_oeuvre', 'Réseaux et réservations posés et réceptionnés avant la fermeture des doublages et faux plafonds ou la pose des revêtements ; un seul lot en élévation par volume ; essais sous pression annoncés aux autres lots et zone d\'essai balisée ; brasage sous permis de feu, matériaux combustibles (plaques, isolants) éloignés — mesures de coordination.'],
+    ['charpente_couverture', 'gros_oeuvre', 'Aucun travail au sol (maçonnerie, dallage) sous une zone de montage de charpente ou de bardage en cours ; nacelles et engins de levage de la charpente interdits sur un dallage ou un ouvrage n\'ayant pas atteint la résistance indiquée par le lot concerné ; zones de levage balisées — mesures de coordination.'],
+    ['montage_rayonnage', 'terrassement_vrd', 'Engins du lot VRD séparés de la zone de montage des rayonnages ; livraison et levage des éléments longs sur aires stabilisées ; ancrages réalisés seulement sur un dallage ou une dalle de répartition ayant atteint sa résistance — mesures de coordination.'],
+    ['peinture', 'second_oeuvre', 'Pendant l\'application et le séchage de produits à solvants : locaux ventilés, aucun point chaud à proximité, fiches de données de sécurité accessibles ; ponçage en zone séparée et nettoyage avant l\'intervention du lot suivant — mesures de coordination.'],
+    ['peinture', 'électricité', 'Pendant l\'application et le séchage de produits à solvants : locaux ventilés, aucun point chaud à proximité, fiches de données de sécurité accessibles ; ponçage en zone séparée et nettoyage avant l\'intervention du lot suivant — mesures de coordination.'],
+    ['peinture', 'plomberie_cvc', 'Pendant l\'application et le séchage de produits à solvants : locaux ventilés, aucun point chaud (brasage) à proximité, fiches de données de sécurité accessibles ; ponçage en zone séparée et nettoyage avant l\'intervention du lot suivant — mesures de coordination.'],
+    ['peinture', 'serrurerie_metallerie', 'Pendant l\'application et le séchage de produits à solvants : locaux ventilés, aucun point chaud (soudure, meulage) à proximité, fiches de données de sécurité accessibles ; ponçage en zone séparée et nettoyage avant l\'intervention du lot suivant — mesures de coordination.'],
+    ['enseigne_signaletique', 'charpente_couverture', 'Aucun travail superposé sur une même façade : l\'enseigne est posée après l\'achèvement du bardage de la zone concernée ; zone au sol sous la nacelle balisée et interdite aux autres entreprises ; conduite de la PEMP réservée aux travailleurs formés (article R.4323-55) et titulaires d\'une autorisation de conduite (article R.4323-56) — mesures de coordination.'],
+    ['étanchéité_isolation', 'charpente_couverture', 'Travaux au chalumeau en toiture sous permis de feu établi pour chaque intervention ; aucun couvreur dans la zone de soudage ; protections collectives de rive maintenues par le lot qui les a posées jusqu\'à la fin des deux lots — mesures de coordination.'],
+    ['plafonds_suspendus', 'électricité', 'Réseaux posés et repérés avant la fermeture des plafonds (article R.4532-43, succession des activités) ; jamais deux équipes sur la même plateforme ou le même PIRL ; zones de travail en hauteur séparées — mesures de coordination.'],
+    ['plafonds_suspendus', 'plomberie_cvc', 'Réseaux posés, repérés et essayés avant la fermeture des plafonds (article R.4532-43, succession des activités) ; jamais deux équipes sur la même plateforme ou le même PIRL ; zones de travail en hauteur séparées — mesures de coordination.'],
+    ['cloture_portail', 'terrassement_vrd', 'Aucun forage de poteau avant transmission des récépissés de DICT (articles R.554-25 et R.554-27 du Code de l\'environnement) et repérage des réseaux posés par le lot VRD ; zone d\'évolution des engins balisée — mesures de coordination.'],
+    ['gros_oeuvre', 'terrassement_vrd', 'Fouilles balisées ; plan de circulation des engins commun aux deux lots ; aucun travail en fond de fouille pendant les manœuvres d\'engins en bord de fouille — mesures de coordination.'],
+    ['echafaudeur', 'peinture', 'Échafaudage réceptionné par l\'échafaudeur avant toute utilisation ; aucune modification par un autre lot ; les échelles ne sont pas des postes de travail (article R.4323-63) — mesures de coordination.'],
+    ['echafaudeur', 'enduiseur_facadier', 'Échafaudage réceptionné par l\'échafaudeur avant toute utilisation ; aucune modification par un autre lot ; les échelles ne sont pas des postes de travail (article R.4323-63) — mesures de coordination.'],
+    ['echafaudeur', 'charpente_couverture', 'Échafaudage réceptionné par l\'échafaudeur avant toute utilisation ; aucune modification par un autre lot ; les échelles ne sont pas des postes de travail (article R.4323-63) — mesures de coordination.'],
+    ['vitrerie_miroiterie', 'second_oeuvre', 'Créneaux de livraison et de pose des vitrages et châssis définis en réunion de chantier ; cheminements dégagés ; aucune manutention de vitrage au-dessus d\'une autre équipe — mesures de coordination.'],
+    ['gros_oeuvre', 'électricité', 'Le lot Électricité intervient pendant la phase de fouilles du lot Gros Œuvre pour la pose du ceinturage de terre en fond de fouille, avant tout remblai ; cette présence conjointe est programmée au planning afin d\'éviter une reprise de fouilles déjà remblayées, génératrice d\'un risque d\'ensevelissement évitable — mesures de coordination.'],
+    ['charpente_couverture', 'électricité', 'Le rideau métallique est équipé d\'un dispositif parachute de sécurité, prévu dans le mode opératoire de l\'entreprise ; la pose mécanique du rideau précède son raccordement électrique, l\'alimentation restant consignée pendant toute la phase de pose par le lot Charpente et n\'étant remise sous tension qu\'après intervention du lot Électricité — mesures de coordination.'],
+    ['gros_oeuvre', 'plomberie_cvc', 'La dalle béton support des groupes extérieurs de climatisation, réalisée par le lot Gros Œuvre, est vérifiée dans sa conformité — dimensions, planéité, délai de séchage — avant toute charge posée dessus par le lot Plomberie/CVC — mesures de coordination.'],
+    ['électricité', 'plomberie_cvc', 'Les attentes électriques nécessaires au raccordement des appareils de climatisation ou des équipements du lot Plomberie/CVC sont laissées par le lot Électricité aux emplacements convenus avant l\'intervention de ce dernier ; le raccordement final est réalisé hors tension par l\'entreprise utilisatrice — mesures de coordination.'],
+    ['paysagiste_espaces_verts', 'terrassement_vrd', 'Le lot Espaces Verts transmet au lot VRD son plan des traversées de voirie nécessaires au réseau d\'arrosage automatique avant la réalisation des réseaux enterrés, afin que les fourreaux concernés soient posés en même temps que les autres réseaux de la tranchée — mesures de coordination.'],
+    ['paysagiste_espaces_verts', 'gros_oeuvre', 'Le lot Espaces Verts raccorde son réseau d\'arrosage automatique sur l\'attente laissée en sortie de bâtiment par le lot Gros Œuvre ; la position et le diamètre de cette attente sont transmis au lot Espaces Verts avant son intervention — mesures de coordination.']
+  ];
+  var table = {};
+  liste.forEach(function (p) { table[[p[0], p[1]].sort().join('|')] = p[2]; });
+  return table;
+})();
+function icObtenirTraitsMetier(nomLot) {
+  var metiers = icMetiersDuLot(nomLot);
+  var traits = {};
+  metiers.forEach(function (k) {
+    var info = IC_METIERS_RISQUES[k];
+    if (info && info.traits) info.traits.forEach(function (t) { traits[t] = true; });
+  });
+  return Object.keys(traits);
+}
+function _icMesurePaireCoactivite(lotA, lotB) {
+  var mA = icMetiersDuLot(lotA), mB = icMetiersDuLot(lotB);
+  for (var i = 0; i < mA.length; i++) {
+    for (var j = 0; j < mB.length; j++) {
+      if (mA[i] === mB[j]) continue;
+      var m = IC_MESURES_COACTIVITE_PAIRES[[mA[i], mB[j]].sort().join('|')];
+      if (m) return m;
+    }
+  }
+  return null;
+}
+function icDeterminerMesureCoactivite(lotA, lotB) {
+  var traitsA = icObtenirTraitsMetier(lotA);
+  var traitsB = icObtenirTraitsMetier(lotB);
+  function possede(trait) { return traitsA.indexOf(trait) >= 0 || traitsB.indexOf(trait) >= 0; }
+  if (possede('amiante_confinement')) return IC_MESURES_COACTIVITE_TYPES.amiante_confinement;
+  var mesurePaire = _icMesurePaireCoactivite(lotA, lotB);
+  if (mesurePaire) return mesurePaire;
+  if (traitsA.indexOf('hauteur') >= 0 && traitsB.indexOf('hauteur') >= 0) return IC_MESURES_COACTIVITE_TYPES.superposition;
+  if (possede('nuisance')) return IC_MESURES_COACTIVITE_TYPES.nuisance;
+  if (possede('engin_lourd')) return IC_MESURES_COACTIVITE_TYPES.engin_lourd;
+  if (possede('point_chaud')) return IC_MESURES_COACTIVITE_TYPES.point_chaud;
+  return IC_MESURES_COACTIVITE_TYPES.generique;
+}
+// [03/12, suite] A partir de la liste des lots actifs d'une periode de
+// phasage (2 ou plus), propose une mesure en combinant chaque paire de
+// lots distincts (dedoublonnee si plusieurs paires donnent le meme texte).
+// Jamais enregistre ici -- seulement affiche en proposition modifiable
+// dans le textarea de ouvrirPeriodesPlanning, qu'Alain valide lui-meme en
+// cliquant Enregistrer (meme principe que pour la mise en commun des
+// moyens : rien n'est devine a sa place).
+function icSuggererMesureCoactivitePeriode(lots) {
+  if (!lots || lots.length < 2) return '';
+  var mesures = [];
+  for (var i = 0; i < lots.length; i++) {
+    for (var j = i + 1; j < lots.length; j++) {
+      var m = icDeterminerMesureCoactivite(lots[i], lots[j]);
+      if (m && mesures.indexOf(m) === -1) mesures.push(m);
+    }
+  }
+  return mesures.join(' ');
 }
 function icTexteHarmo(t) { return String(t || '').replace(/ -- /g, ' \u2013 '); }
 function ic7dHtml() {
