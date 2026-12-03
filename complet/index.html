@@ -996,10 +996,11 @@
             <div class="organismes-note">Pour chaque moyen, indiquez le statut retenu pour ce chantier (decision prise en reunion de preparation, ou a votre connaissance). Laissez sur "Non renseigne" si la decision n'est pas encore prise : le moyen apparaitra dans le PGC avec une formule neutre ("aucune mutualisation mentionnee a ce jour"), jamais une reponse inventee.</div>
             <table style="width:100%;border-collapse:collapse;font-size:12.5px;margin-top:6px;">
               <thead><tr style="text-align:left;color:var(--text-light);">
-                <th style="padding:4px 6px;width:22%;">Moyen</th>
-                <th style="padding:4px 6px;width:22%;">Statut</th>
-                <th style="padding:4px 6px;width:28%;">Entreprise mettant en &oelig;uvre</th>
-                <th style="padding:4px 6px;width:28%;">Entreprise(s) beneficiant</th>
+                <th style="padding:4px 6px;width:18%;">Moyen</th>
+                <th style="padding:4px 6px;width:18%;">Statut</th>
+                <th style="padding:4px 6px;width:22%;">Entreprise mettant en &oelig;uvre</th>
+                <th style="padding:4px 6px;width:22%;">Entreprise(s) beneficiant</th>
+                <th style="padding:4px 6px;width:20%;">Repere dans les CBT (assistant, lecture seule)</th>
               </tr></thead>
               <tbody>
               <tr style="border-bottom:1px solid var(--border);">
@@ -1013,6 +1014,7 @@
                 </select></td>
                 <td style="padding:4px 6px;"><input type="text" id="mec-echafaudage-mettant" style="width:100%;padding:4px;border:1px solid var(--border);border-radius:4px;font-size:12px;" placeholder="Ex : Lot Gros Œuvre"></td>
                 <td style="padding:4px 6px;"><input type="text" id="mec-echafaudage-benef" style="width:100%;padding:4px;border:1px solid var(--border);border-radius:4px;font-size:12px;" placeholder="Ex : Tous les lots"></td>
+                <td style="padding:4px 6px;color:#64748b;font-size:11px;font-style:italic;" id="mec-echafaudage-hint">—</td>
               </tr>
               <tr style="border-bottom:1px solid var(--border);">
                 <td style="padding:4px 6px;">Grue à tour ou équivalent</td>
@@ -1025,6 +1027,7 @@
                 </select></td>
                 <td style="padding:4px 6px;"><input type="text" id="mec-grue-mettant" style="width:100%;padding:4px;border:1px solid var(--border);border-radius:4px;font-size:12px;" placeholder="Ex : Lot Gros Œuvre"></td>
                 <td style="padding:4px 6px;"><input type="text" id="mec-grue-benef" style="width:100%;padding:4px;border:1px solid var(--border);border-radius:4px;font-size:12px;" placeholder="Ex : Tous les lots"></td>
+                <td style="padding:4px 6px;color:#64748b;font-size:11px;font-style:italic;" id="mec-grue-hint">—</td>
               </tr>
               <tr style="border-bottom:1px solid var(--border);">
                 <td style="padding:4px 6px;">Levage vertical (hors grue)</td>
@@ -1037,6 +1040,7 @@
                 </select></td>
                 <td style="padding:4px 6px;"><input type="text" id="mec-levageVertical-mettant" style="width:100%;padding:4px;border:1px solid var(--border);border-radius:4px;font-size:12px;" placeholder="Ex : Lot Gros Œuvre"></td>
                 <td style="padding:4px 6px;"><input type="text" id="mec-levageVertical-benef" style="width:100%;padding:4px;border:1px solid var(--border);border-radius:4px;font-size:12px;" placeholder="Ex : Tous les lots"></td>
+                <td style="padding:4px 6px;color:#64748b;font-size:11px;font-style:italic;" id="mec-levageVertical-hint">—</td>
               </tr>
               <tr style="border-bottom:1px solid var(--border);">
                 <td style="padding:4px 6px;">Manutention horizontale</td>
@@ -1049,6 +1053,7 @@
                 </select></td>
                 <td style="padding:4px 6px;"><input type="text" id="mec-manutentionHorizontale-mettant" style="width:100%;padding:4px;border:1px solid var(--border);border-radius:4px;font-size:12px;" placeholder="Ex : Lot Gros Œuvre"></td>
                 <td style="padding:4px 6px;"><input type="text" id="mec-manutentionHorizontale-benef" style="width:100%;padding:4px;border:1px solid var(--border);border-radius:4px;font-size:12px;" placeholder="Ex : Tous les lots"></td>
+                <td style="padding:4px 6px;color:#64748b;font-size:11px;font-style:italic;" id="mec-manutentionHorizontale-hint">—</td>
               </tr>
               <tr style="border-bottom:1px solid var(--border);">
                 <td style="padding:4px 6px;">Installation électrique provisoire (TGBT)</td>
@@ -1061,6 +1066,7 @@
                 </select></td>
                 <td style="padding:4px 6px;"><input type="text" id="mec-installationElectrique-mettant" style="width:100%;padding:4px;border:1px solid var(--border);border-radius:4px;font-size:12px;" placeholder="Ex : Lot Gros Œuvre"></td>
                 <td style="padding:4px 6px;"><input type="text" id="mec-installationElectrique-benef" style="width:100%;padding:4px;border:1px solid var(--border);border-radius:4px;font-size:12px;" placeholder="Ex : Tous les lots"></td>
+                <td style="padding:4px 6px;color:#64748b;font-size:11px;font-style:italic;" id="mec-installationElectrique-hint">—</td>
               </tr>
               <tr style="border-bottom:1px solid var(--border);">
                 <td style="padding:4px 6px;">Éclairage de chantier</td>
@@ -1073,6 +1079,7 @@
                 </select></td>
                 <td style="padding:4px 6px;"><input type="text" id="mec-eclairage-mettant" style="width:100%;padding:4px;border:1px solid var(--border);border-radius:4px;font-size:12px;" placeholder="Ex : Lot Gros Œuvre"></td>
                 <td style="padding:4px 6px;"><input type="text" id="mec-eclairage-benef" style="width:100%;padding:4px;border:1px solid var(--border);border-radius:4px;font-size:12px;" placeholder="Ex : Tous les lots"></td>
+                <td style="padding:4px 6px;color:#64748b;font-size:11px;font-style:italic;" id="mec-eclairage-hint">—</td>
               </tr>
               <tr style="border-bottom:1px solid var(--border);">
                 <td style="padding:4px 6px;">Espaces confinés — ventilation</td>
@@ -1085,6 +1092,7 @@
                 </select></td>
                 <td style="padding:4px 6px;"><input type="text" id="mec-espaceConfine-mettant" style="width:100%;padding:4px;border:1px solid var(--border);border-radius:4px;font-size:12px;" placeholder="Ex : Lot Gros Œuvre"></td>
                 <td style="padding:4px 6px;"><input type="text" id="mec-espaceConfine-benef" style="width:100%;padding:4px;border:1px solid var(--border);border-radius:4px;font-size:12px;" placeholder="Ex : Tous les lots"></td>
+                <td style="padding:4px 6px;color:#64748b;font-size:11px;font-style:italic;" id="mec-espaceConfine-hint">—</td>
               </tr>
               <tr style="border-bottom:1px solid var(--border);">
                 <td style="padding:4px 6px;">Alimentation en eau</td>
@@ -1097,6 +1105,7 @@
                 </select></td>
                 <td style="padding:4px 6px;"><input type="text" id="mec-eau-mettant" style="width:100%;padding:4px;border:1px solid var(--border);border-radius:4px;font-size:12px;" placeholder="Ex : Lot Gros Œuvre"></td>
                 <td style="padding:4px 6px;"><input type="text" id="mec-eau-benef" style="width:100%;padding:4px;border:1px solid var(--border);border-radius:4px;font-size:12px;" placeholder="Ex : Tous les lots"></td>
+                <td style="padding:4px 6px;color:#64748b;font-size:11px;font-style:italic;" id="mec-eau-hint">—</td>
               </tr>
               </tbody>
             </table>
@@ -2705,6 +2714,7 @@ function loadAffaire(id) {
   });
   icApresChargementEntreprises(a.entreprises);
   restaurerMiseEnCommun(a.miseEnCommun);
+  afficherReperesMiseEnCommun(affaireFaits(a));
   document.getElementById('gen-progress').classList.remove('show');
   switchTabDirect('chantier');
   showPage('form');
@@ -4473,6 +4483,21 @@ var CBT_BASEVIE_MOTS = ['installations de chantier', 'installation de chantier',
 // proposition reperee par mots-cles, jamais injectee sans relecture.
 var CBT_EXPLOITATION_MOTS = ['site en exploitation', 'etablissement en activite', 'établissement en activité', 'maintien de l\'activite', "maintien de l'activité", 'reste ouvert', 'reste ouverte', 'site occupe', 'site occupé', 'plan de prevention', 'plan de prévention', 'coactivite avec le personnel', 'personnel du site', 'clientele', 'clientèle'];
 var CBT_ENERGIE_MOTS = ['energie provisoire', 'énergie provisoire', 'alimentation provisoire', 'raccordement provisoire', 'tableau provisoire', 'armoire electrique de chantier', 'armoire électrique de chantier', 'coffret de chantier', 'branchement provisoire', 'alimentation electrique de chantier', 'alimentation électrique de chantier', 'coffret de comptage chantier', 'comptage chantier', 'coffret de prises pour le chantier', 'compteur de chantier', 'compteur chantier'];
+// [03/12, demande d'Alain -- audit comparatif PGC Chalonnes vs Fred]
+// Mots-cles de reperage pour les 8 moyens de "Mise en commun des moyens"
+// (PGC section 3 b), utilises par l'assistant de depouillement -- meme
+// principe que CBT_ENERGIE_MOTS ci-dessus : repererClauseCBT() ne fait
+// qu'un indexOf() sur le texte en minuscules, donc chaque variante
+// accentuee/non accentuee est listee explicitement.
+var MEC_ECHAFAUDAGE_MOTS = ['echafaudage commun', 'échafaudage commun', 'echafaudage mutualise', 'échafaudage mutualisé', 'echafaudage partage', 'échafaudage partagé', "pret d'echafaudage", "prêt d'échafaudage", "convention de pret d'echafaudage", "convention de prêt d'échafaudage", 'echafaudage mis en commun', 'échafaudage mis en commun', "mise a disposition de l'echafaudage", "mise à disposition de l'échafaudage"];
+var MEC_GRUE_MOTS = ['grue commune', 'grue a tour commune', 'grue à tour commune', 'grue mutualisee', 'grue mutualisée', 'grue partagee', 'grue partagée', 'pas de grue a tour', 'pas de grue à tour', 'grue a tour prevue', 'grue à tour prévue', 'grue mise en commun', 'levage par grue mobile', 'aucune grue a tour'];
+var MEC_LEVAGEVERTICAL_MOTS = ['monte-materiaux commun', 'monte-matériaux commun', 'ascenseur de chantier commun', 'monte-charge commun', 'levage vertical mutualise', 'levage vertical mutualisé', 'monte-materiaux mutualise', 'monte-matériaux mutualisé', 'monte-materiaux partage', 'monte-matériaux partagé'];
+var MEC_MANUTENTIONHORIZONTALE_MOTS = ['manutention horizontale commune', 'manutention horizontale mutualisee', 'manutention horizontale mutualisée', 'engin de manutention commun', 'chariot elevateur commun', 'chariot élévateur commun', 'manutention horizontale partagee', 'manutention horizontale partagée'];
+var MEC_INSTALLATIONELECTRIQUE_MOTS = ['tgbt commun', 'comptage commun', 'coffret electrique commun', 'coffret électrique commun', 'armoire electrique commune', 'armoire électrique commune', 'installation electrique commune', 'installation électrique commune', 'alimentation electrique commune', 'alimentation électrique commune', 'installation electrique mutualisee', 'installation électrique mutualisée'];
+var MEC_ECLAIRAGE_MOTS = ['eclairage commun', 'éclairage commun', 'eclairage de chantier commun', 'éclairage de chantier commun', 'eclairage mutualise', 'éclairage mutualisé', 'eclairage partage', 'éclairage partagé'];
+var MEC_ESPACECONFINE_MOTS = ['espace confine commun', 'espace confiné commun', 'ventilation commune', 'ventilation mutualisee', 'ventilation mutualisée', 'espaces confines communs', 'espaces confinés communs'];
+var MEC_EAU_MOTS = ['alimentation en eau commune', "point d'eau commun", 'raccordement eau commun', "reseau d'eau commun", "réseau d'eau commun", 'alimentation en eau mutualisee', 'alimentation en eau mutualisée'];
+
 var CBT_STOCKAGE_SITE_MOTS = ['zone de stockage', 'aire de stockage', 'zone de depot', 'zone de dépôt', 'aire de depot', 'aire de dépôt', 'stockage des materiaux', 'stockage des matériaux', 'zone logistique', 'zone de stationnement'];
 // 20/11 (demande d'Alain, chantier Auray) : jusqu'ici, seul le plan/PIC
 // etait scrute pour la cloture (cf. PLANS_CLOTURE_MOTS plus bas) -- texte de
@@ -5020,7 +5045,24 @@ var CHAMPS_ASSISTANT_DEPOUILLEMENT = [
       { ref: 'Art. R4534-7 du Code du travail', texte: "Conformément à l'article R4534-7 du Code du travail, les matériaux présents sur le chantier sont empilés et disposés de manière à ne pas mettre les travailleurs en danger." },
       { ref: 'Art. R4534-32 du Code du travail', texte: "Conformément à l'article R4534-32 du Code du travail, aucun dépôt (matériaux, déblais) n'est autorisé sur la berme de sécurité d'au moins 0,40 m devant rester constamment dégagée le long des fouilles et tranchées de plus de 1,30 m de profondeur." },
       { ref: 'Art. R4224-3 du Code du travail', texte: "Conformément à l'article R4224-3 du Code du travail, les zones de stockage sont implantées en dehors des voies de circulation des piétons et des véhicules, aménagées pour permettre une circulation en sécurité." }
-    ] }
+    ] },
+  // [03/12, demande d'Alain] 8 champs supplementaires pour reperer dans
+  // les CBT ce qui concerne chaque moyen de "Mise en commun des moyens"
+  // (PGC section 3 b, cf. MEC_MOYENS plus bas) -- id prefixe "mec_" pour
+  // ne jamais entrer en collision avec les cles de l'objet miseEnCommun
+  // (mec.echafaudage, etc.), qui restent une saisie 100% manuelle et
+  // decisionnelle (statut/mettant/beneficiant). Ce champ-ci ne fait que
+  // reperer un passage dans les documents, pour qu'Alain puisse verifier
+  // la coherence de ce qu'il a saisi dans le tableau avec ce que disent
+  // reellement les CBT -- jamais pour remplir le statut a sa place.
+  { id: 'mec_echafaudage', label: 'Mise en commun — Échafaudage (repérage CBT)', mots: function () { return MEC_ECHAFAUDAGE_MOTS; }, multi: false, placeholder: "Ex : Échafaudage du mur coupe-feu mis en commun, convention de prêt si utilisé par un autre corps d'état." },
+  { id: 'mec_grue', label: 'Mise en commun — Grue à tour ou équivalent (repérage CBT)', mots: function () { return MEC_GRUE_MOTS; }, multi: false, placeholder: "Ex : Pas de grue à tour, levages propres à chaque lot." },
+  { id: 'mec_levageVertical', label: 'Mise en commun — Levage vertical hors grue (repérage CBT)', mots: function () { return MEC_LEVAGEVERTICAL_MOTS; }, multi: false, placeholder: "Ex : Monte-matériaux commun mis en place par le lot Gros Œuvre." },
+  { id: 'mec_manutentionHorizontale', label: 'Mise en commun — Manutention horizontale (repérage CBT)', mots: function () { return MEC_MANUTENTIONHORIZONTALE_MOTS; }, multi: false, placeholder: "Ex : Chaque entreprise dispose de son propre moyen de manutention horizontale." },
+  { id: 'mec_installationElectrique', label: 'Mise en commun — Installation électrique provisoire TGBT (repérage CBT)', mots: function () { return MEC_INSTALLATIONELECTRIQUE_MOTS; }, multi: false, placeholder: "Ex : Comptage de chantier et coffrets intermédiaires installés par le lot Électricité." },
+  { id: 'mec_eclairage', label: 'Mise en commun — Éclairage de chantier (repérage CBT)', mots: function () { return MEC_ECLAIRAGE_MOTS; }, multi: false, placeholder: "Ex : Éclairage des circulations communes maintenu par le lot Électricité." },
+  { id: 'mec_espaceConfine', label: 'Mise en commun — Espaces confinés / ventilation (repérage CBT)', mots: function () { return MEC_ESPACECONFINE_MOTS; }, multi: false, placeholder: "Ex : Ventilation commune du local TGBT." },
+  { id: 'mec_eau', label: 'Mise en commun — Alimentation en eau (repérage CBT)', mots: function () { return MEC_EAU_MOTS; }, multi: false, placeholder: "Ex : Point d'eau commun raccordé par le lot Gros Œuvre." }
 ];
 
 // Lit le contenu de TOUS les documents deposes au dossier (quel que soit
@@ -5486,6 +5528,7 @@ function assistantDepouillementEnregistrer() {
   fermerAssistantDepouillement();
   showToast('Assistant de depouillement : champs enregistres', 'success');
   if (typeof renderDocsGrid === 'function') renderDocsGrid();
+  if (typeof afficherReperesMiseEnCommun === 'function') afficherReperesMiseEnCommun(faits);
 }
 
 async function ouvrirFaitsPlansDepuisFichier(file, entryId) {
@@ -9627,6 +9670,21 @@ function restaurerMiseEnCommun(mec) {
     var elS = document.getElementById('mec-'+k+'-statut'); if (elS) elS.value = it.statut || '';
     var elM = document.getElementById('mec-'+k+'-mettant'); if (elM) elM.value = it.mettant || '';
     var elB = document.getElementById('mec-'+k+'-benef'); if (elB) elB.value = it.beneficiant || '';
+  });
+}
+// [03/12, demande d'Alain] Affiche, en regard de chaque moyen, ce que
+// l'assistant de depouillement a repere/valide dans les CBT (faits.mec_<id>)
+// -- jamais ecrit dans mec[k] lui-meme : juste une indication a cote pour
+// verifier la coherence avec le statut choisi, Alain reste seul decisionnaire.
+function afficherReperesMiseEnCommun(faits) {
+  faits = faits || {};
+  MEC_MOYENS.forEach(function(m){
+    var k = m[0];
+    var el = document.getElementById('mec-'+k+'-hint');
+    if (!el) return;
+    var val = faits['mec_'+k];
+    el.textContent = val ? val : '—';
+    el.title = val || '';
   });
 }
 
