@@ -9835,10 +9835,11 @@ function _texteAvecPlaceholderXml(txt, gras, taille, couleurBase){
 function wEncadre(corpsXml, opts){
   opts = opts || {};
   var fond = opts.shade || 'EDF1F7';
+  var bordure = opts.bordure || 'C7D2E0';
   var totalTbl = opts.largeur || 9638;
   return '<w:tbl><w:tblPr><w:tblW w:w="'+totalTbl+'" w:type="dxa"/><w:tblBorders>'
-    +'<w:top w:val="single" w:sz="4" w:color="C7D2E0"/><w:left w:val="single" w:sz="4" w:color="C7D2E0"/>'
-    +'<w:bottom w:val="single" w:sz="4" w:color="C7D2E0"/><w:right w:val="single" w:sz="4" w:color="C7D2E0"/>'
+    +'<w:top w:val="single" w:sz="4" w:color="'+bordure+'"/><w:left w:val="single" w:sz="4" w:color="'+bordure+'"/>'
+    +'<w:bottom w:val="single" w:sz="4" w:color="'+bordure+'"/><w:right w:val="single" w:sz="4" w:color="'+bordure+'"/>'
     +'</w:tblBorders></w:tblPr><w:tblGrid><w:gridCol w:w="'+totalTbl+'"/></w:tblGrid>'
     +'<w:tr><w:tc><w:tcPr><w:tcW w:w="'+totalTbl+'" w:type="dxa"/><w:shd w:val="clear" w:fill="'+fond+'"/>'
     +'<w:tcMar><w:top w:w="120" w:type="dxa"/><w:bottom w:w="120" w:type="dxa"/><w:left w:w="160" w:type="dxa"/><w:right w:w="160" w:type="dxa"/></w:tcMar></w:tcPr>'
@@ -10417,6 +10418,17 @@ function corpsSection3PGCNatif(data, faits) {
   b += _tableauMesuresCoordinationNatif(faits.cbtInterfaces);
 
   // c) Stockage et entreposage des matériaux dangereux
+  // [Fix 03/12 -- verification visuelle du PGC de Fred (St-Mars-la-Briere),
+  // page 10 : un encadre rouge "Regles de Stockage" met en evidence la
+  // regle d'or avant le tableau detaille. Verifie aussi, par generation
+  // reelle du PGC de Harmo (donnees completes type chantier CSPS17), que
+  // Harmo n'a PAS ce mecanisme -- ce n'est donc pas une regression a
+  // reprendre depuis Harmo, c'est un ajout neuf inspire de Fred.
+  b += wEncadre(
+    '<w:p><w:pPr><w:spacing w:after="40"/></w:pPr>' + _texteAvecPlaceholderXml('Règle à respecter : aucun stockage toléré dans les circulations ou voies d\'accès, en bordure de fouilles ou en crête de talus, ni en dehors de l\'emprise du chantier.', true, 18, 'C00000') + '</w:p>'
+    + '<w:p><w:pPr><w:spacing w:after="0"/></w:pPr>' + _texteAvecPlaceholderXml('Les zones de stockage doivent être matérialisées au sol pour les différencier des zones de circulation (piétons ou engins).', false, 18, 'C00000') + '</w:p>',
+    {shade:'FDECEA', bordure:'E57373'}
+  );
   b = _blocCategorieRisqueNatif(b, 'c', 'Stockage et entreposage des matériaux dangereux (R.4532-44-3°-c)', [
     'Emplacement interdit : dans les circulations, sur les voies d\'accès (qui restent en permanence dégagées, sauf autorisation préalable du coordonnateur SPS et balisage), en bordure de fouilles, en crête de talus, ou hors de l\'emprise du chantier.',
     'Zone de stockage dédiée : délimitée, clôturée et signalée (panneautage, pictogrammes) sur la nature du danger et les consignes de sécurité associées (contact avec les mains, les yeux, etc.) ; ventilation adaptée (naturelle ou mécanique) au produit entreposé, selon les instructions du fabricant ; accès restreint au personnel autorisé (cadenas, chaînes, serrures) ; évacuation des matières dangereuses sans délai ; système de lutte contre le feu compatible avec les produits entreposés (extincteur, sable, etc.) à proximité immédiate.',
