@@ -1564,6 +1564,29 @@ function addEntreprise(type) {
 // champs sont simplement pre-remplis dans le formulaire, a verifier avant
 // Enregistrer l'affaire.
 // ============================================================================
+// [03/12, suite -- constat d'Alain : "j'ai beaucoup de dates manquantes, il me
+// semble que le planning couvre tout"] Verifie sur le chantier de Chalonnes :
+// le planning deja importe couvre bien tout le chantier, mais plusieurs
+// metiers de second oeuvre (electricite, plomberie, peinture...) n'ont pas
+// leur propre ligne au niveau LOT du Gantt -- ils sont regroupes sous un
+// seul intitule generique ("SECOND OEUVRE") dont seul le libelle de TACHE
+// (dernier niveau, ex. "De la platrerie a la peinture") les nomme. Ne
+// regarder que _libelleLotPourPeriode (niveau lot) manquait ces cas. On
+// regarde donc aussi le dernier niveau (tache) du libelle hierarchique --
+// jamais les niveaux phase/zone (bruit, faux positifs). Un metier qui n'est
+// nomme nulle part dans le planning (ex. "climatisation" ici) reste a juste
+// titre sans date : CSPS17 n'invente pas une date absente du document.
+function _dernierNiveauPeriode(label) {
+  var parts = String(label || '').split(' > ');
+  return parts[parts.length - 1];
+}
+function _metiersPeriodePlanning(label) {
+  var metiers = icMetiersDuLot(_libelleLotPourPeriode(label));
+  icMetiersDuLot(_dernierNiveauPeriode(label)).forEach(function (m) {
+    if (metiers.indexOf(m) === -1) metiers.push(m);
+  });
+  return metiers;
+}
 function proposerLotsDepuisCBT() {
   var presents = [];
   document.querySelectorAll('.ent-lot').forEach(function (inp) {
@@ -1580,6 +1603,7 @@ function proposerLotsDepuisCBT() {
   }
   var affaireCourante = (typeof currentAffaireObj === 'function') ? currentAffaireObj() : null;
   var periodesPlanning = affaireCourante ? planningFaitsActifs(affaireCourante).lots : [];
+  var sansDate = [];
   nouveaux.forEach(function (lot) {
     addEntreprise('principale');
     var cards = document.querySelectorAll('#entreprise-list .entreprise-card');
@@ -1587,9 +1611,10 @@ function proposerLotsDepuisCBT() {
     var lotEl = carte.querySelector('.ent-lot');
     if (lotEl) lotEl.value = lot;
     var metiersLot = icMetiersDuLot(lot);
+    var dateTrouvee = false;
     if (metiersLot.length && periodesPlanning.length) {
       var correspondances = periodesPlanning.filter(function (p) {
-        var metiersPeriode = icMetiersDuLot(_libelleLotPourPeriode(p.label));
+        var metiersPeriode = _metiersPeriodePlanning(p.label);
         return metiersPeriode.some(function (m) { return metiersLot.indexOf(m) !== -1; });
       });
       if (correspondances.length) {
@@ -1600,16 +1625,20 @@ function proposerLotsDepuisCBT() {
         });
         var dateEl = carte.querySelector('.ent-dateInterv');
         var dureeEl = carte.querySelector('.ent-duree');
-        if (dateEl && debut) dateEl.value = debut.slice(0, 10);
+        if (dateEl && debut) { dateEl.value = debut.slice(0, 10); dateTrouvee = true; }
         if (dureeEl && debut && fin) {
           var jours = Math.max(1, Math.round((new Date(fin) - new Date(debut)) / 86400000));
           dureeEl.value = jours + ' jours';
         }
       }
     }
+    if (!dateTrouvee) sansDate.push(lot);
   });
   if (typeof rafraichirListesLotsMiseEnCommun === 'function') rafraichirListesLotsMiseEnCommun();
-  showToast(nouveaux.length + ' lot(s) CBT ajouté(s) dans Intervenants (raison sociale à compléter quand l\'entreprise sera désignée) — pensez à Enregistrer l\'affaire', 'success');
+  var msg = nouveaux.length + ' lot(s) CBT ajouté(s) dans Intervenants (raison sociale à compléter quand l\'entreprise sera désignée)';
+  if (sansDate.length) msg += '. Sans date trouvée dans le planning, à saisir à la main : ' + sansDate.join(', ');
+  msg += ' — pensez à Enregistrer l\'affaire';
+  showToast(msg, 'success');
 }
 
 // ============================================================================
