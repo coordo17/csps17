@@ -2763,6 +2763,7 @@ function loadAffaire(id) {
   restaurerMiseEnCommun(a.miseEnCommun);
   restaurerCategoriesRisqueLot(a.categoriesRisque);
   afficherReperesMiseEnCommun(affaireFaits(a));
+  if (typeof afficherReperesCategoriesRisque === 'function') afficherReperesCategoriesRisque(affaireFaits(a));
   document.getElementById('gen-progress').classList.remove('show');
   switchTabDirect('chantier');
   showPage('form');
@@ -5081,14 +5082,14 @@ var CHAMPS_ASSISTANT_DEPOUILLEMENT = [
   { id: 'acces', label: 'Acces au chantier', mots: function () { return PLANS_ACCES_MOTS; }, multi: false, placeholder: "Ex : Acces chantier par la voie communale, portail cote cour." },
   { id: 'cloture', label: 'Cloture du chantier', mots: function () { return CBT_CLOTURE_MOTS.concat(PLANS_CLOTURE_MOTS); }, multi: false, placeholder: "Ex : Mise en place d'une cloture de chantier jusqu'a la fin des travaux de VRD." },
   { id: 'base_vie', label: 'Base vie / installations de chantier', mots: function () { return CBT_BASEVIE_MOTS; }, multi: false, placeholder: "Ex : Vestiaires, sanitaires et refectoire mis en place des le demarrage." },
-  { id: 'dechets', label: 'Gestion des dechets', mots: function () { return CBT_DECHETS_MOTS; }, multi: false, placeholder: "Ex : Chaque entreprise evacue a ses frais ses propres dechets." },
+  { id: 'dechets', label: 'Gestion des dechets', mots: function () { return CBT_DECHETS_MOTS; }, multi: false, placeholder: "Ex : Chaque entreprise evacue a ses frais ses propres dechets.", catRisqueLettre: 'd' },
   { id: 'exploitation', label: 'Site en exploitation / plan de prevention', mots: function () { return CBT_EXPLOITATION_MOTS; }, multi: false, placeholder: "Ex : Agence ouverte pendant les travaux, clients/chariots prioritaires.",
     suggestionsVide: [
       { ref: 'Art. R4323-54 du Code du travail', texte: "Conformément à l'article R4323-54 du Code du travail, la vitesse des engins et véhicules est adaptée lorsque des travaux sont exécutés pendant leur déplacement." },
       { ref: 'Art. R4532-14 du Code du travail', texte: "Conformément à l'article R4532-14 du Code du travail, les voies de circulation que pourront emprunter les travailleurs, véhicules et engins sont définies sur le chantier ; à défaut d'autre indication, la vitesse y est limitée à 10 km/h, réduite à l'allure du pas à proximité des zones de croisement avec les piétons, des accès et des zones de stockage." }
     ] },
   { id: 'energie', label: 'Energie provisoire', mots: function () { return CBT_ENERGIE_MOTS; }, multi: false, placeholder: "Ex : Coffret provisoire fourni par le lot electricite." },
-  { id: 'stockages', label: 'Stockages', mots: function () { return CBT_STOCKAGE_SITE_MOTS; }, multi: false, placeholder: "Ex : Zone de stockage delimitee cote cour.",
+  { id: 'stockages', label: 'Stockages', mots: function () { return CBT_STOCKAGE_SITE_MOTS; }, multi: false, placeholder: "Ex : Zone de stockage delimitee cote cour.", catRisqueLettre: 'c',
     suggestionsVide: [
       { ref: 'Art. R4534-7 du Code du travail', texte: "Conformément à l'article R4534-7 du Code du travail, les matériaux présents sur le chantier sont empilés et disposés de manière à ne pas mettre les travailleurs en danger." },
       { ref: 'Art. R4534-32 du Code du travail', texte: "Conformément à l'article R4534-32 du Code du travail, aucun dépôt (matériaux, déblais) n'est autorisé sur la berme de sécurité d'au moins 0,40 m devant rester constamment dégagée le long des fouilles et tranchées de plus de 1,30 m de profondeur." },
@@ -5464,6 +5465,17 @@ async function lancerAssistantDepouillement() {
           benef: faits['mec_' + cleMoyenInit + '_beneficiantChoisi'] || ''
         };
       }
+      // [03/12, demande d'Alain : "il faut faire comme pour les moyens mis
+      // en commun"] Meme principe pour les 2 champs de l'assistant qui
+      // correspondent a une categorie a->f (Stockages = c, Gestion des
+      // dechets = d) : pre-remplissage avec le choix deja fait.
+      if (champDef.catRisqueLettre) {
+        var lettreInit = champDef.catRisqueLettre;
+        reponsesLots[champDef.id] = {
+          mettant: faits['cat_' + lettreInit + '_mettantChoisi'] || '',
+          benef: faits['cat_' + lettreInit + '_beneficiantChoisi'] || ''
+        };
+      }
     });
     _assistantDepouillementEtat = {
       affaireId: affaire.id,
@@ -5495,7 +5507,7 @@ function _assistantDepouillementSauverTexteCourant() {
   if (zone) _assistantDepouillementEtat.reponses[champDef.id] = zone.value;
   // [03/12, demande d'Alain] Memorise aussi, pour les 8 moyens de mise en
   // commun, le lot choisi dans les deux menus deroulants de cet ecran.
-  if (champDef.id.indexOf('mec_') === 0) {
+  if (champDef.id.indexOf('mec_') === 0 || champDef.catRisqueLettre) {
     var selMettant = document.getElementById('assistant-mec-mettant');
     var selBenef = document.getElementById('assistant-mec-benef');
     var precedent = _assistantDepouillementEtat.reponsesLots[champDef.id] || {};
@@ -5596,7 +5608,7 @@ function afficherEcranAssistantDepouillement() {
   // bas ni l'oublier -- QUEL lot met en oeuvre le moyen et POUR QUELS lots,
   // avec les memes menus deroulants (bases sur les lots de l'affaire) que
   // dans le tableau "Mise en commun des moyens (PGC Sec3 b)".
-  if (champDef.id.indexOf('mec_') === 0) {
+  if (champDef.id.indexOf('mec_') === 0 || champDef.catRisqueLettre) {
     html += '<div style="display:flex;gap:16px;flex-wrap:wrap;padding:10px 12px;border:1px solid var(--border);border-radius:8px;margin-bottom:16px;background:var(--blue-xl);">'
       + '<div style="flex:1;min-width:200px;"><label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Lot mettant en \u0153uvre</label><select id="assistant-mec-mettant" style="width:100%;padding:6px;border:1px solid var(--border);border-radius:6px;font-family:inherit;"></select></div>'
       + '<div style="flex:1;min-width:200px;"><label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Lot(s) b\u00e9n\u00e9ficiant(s)</label><select id="assistant-mec-benef" style="width:100%;padding:6px;border:1px solid var(--border);border-radius:6px;font-family:inherit;"></select></div>'
@@ -5654,7 +5666,7 @@ function afficherEcranAssistantDepouillement() {
     + '</div>'
     + '</div>';
   overlay.innerHTML = html;
-  if (champDef.id.indexOf('mec_') === 0) {
+  if (champDef.id.indexOf('mec_') === 0 || champDef.catRisqueLettre) {
     var lotsCourants = etat.reponsesLots[champDef.id] || {};
     _remplirSelectLotMEC(document.getElementById('assistant-mec-mettant'), lotsCourants.mettant || '');
     _remplirSelectLotMEC(document.getElementById('assistant-mec-benef'), lotsCourants.benef || '');
@@ -5731,12 +5743,22 @@ function assistantDepouillementEnregistrer() {
       faits['mec_' + cleMoyen + '_mettantChoisi'] = (lotsChoisis.mettant || '').trim() || null;
       faits['mec_' + cleMoyen + '_beneficiantChoisi'] = (lotsChoisis.benef || '').trim() || null;
     }
+    // [03/12, demande d'Alain : "il faut faire comme pour les moyens mis
+    // en commun"] Meme enregistrement pour les 2 champs catRisqueLettre
+    // (Stockages = c, Gestion des dechets = d).
+    if (champDef.catRisqueLettre) {
+      var lettre = champDef.catRisqueLettre;
+      var lotsChoisisCat = (_assistantDepouillementEtat.reponsesLots || {})[champDef.id] || {};
+      faits['cat_' + lettre + '_mettantChoisi'] = (lotsChoisisCat.mettant || '').trim() || null;
+      faits['cat_' + lettre + '_beneficiantChoisi'] = (lotsChoisisCat.benef || '').trim() || null;
+    }
   });
   persistAffaires();
   fermerAssistantDepouillement();
   showToast('Assistant de depouillement : champs enregistres', 'success');
   if (typeof renderDocsGrid === 'function') renderDocsGrid();
   if (typeof afficherReperesMiseEnCommun === 'function') afficherReperesMiseEnCommun(faits);
+  if (typeof afficherReperesCategoriesRisque === 'function') afficherReperesCategoriesRisque(faits);
 }
 
 async function ouvrirFaitsPlansDepuisFichier(file, entryId) {
@@ -9962,6 +9984,29 @@ var CATEGORIES_RISQUE_LOT = [
   ['e', 'Enlèvement des matériaux dangereux utilisés'],
   ['f', 'Protections collectives, accès provisoires et installation électrique générale']
 ];
+// [03/12, demande d'Alain : "il faut faire comme pour les moyens mis en
+// commun"] Pre-remplit (jamais n'ecrase) les menus mettant/beneficiant de
+// la carte "Entreprise mettant en oeuvre / beneficiant par categorie" a
+// partir du choix fait dans l'assistant de depouillement (ecrans Stockages
+// = c, Gestion des dechets = d). Rien n'est enregistre ici -- Alain doit
+// toujours valider et sauvegarder lui-meme l'onglet Intervenants.
+function afficherReperesCategoriesRisque(faits) {
+  faits = faits || {};
+  (typeof CATEGORIES_RISQUE_LOT !== 'undefined' ? CATEGORIES_RISQUE_LOT : []).forEach(function(c){
+    var lettre = c[0];
+    var elMettant = document.getElementById('cat-' + lettre + '-mettant');
+    var elBenef = document.getElementById('cat-' + lettre + '-benef');
+    if (!elMettant || !elBenef) return;
+    var decisionDejaPrise = elMettant.value.trim() || elBenef.value.trim();
+    if (decisionDejaPrise) return;
+    var mettantChoisi = faits['cat_' + lettre + '_mettantChoisi'];
+    var beneficiantChoisi = faits['cat_' + lettre + '_beneficiantChoisi'];
+    if (!mettantChoisi && !beneficiantChoisi) return;
+    var titreProposition = "Propose automatiquement d'apres votre validation dans l'assistant de depouillement -- a verifier, puis a enregistrer dans l'onglet Intervenants.";
+    if (mettantChoisi) { _remplirSelectLotMEC(elMettant, mettantChoisi); elMettant.style.background = '#fffbe6'; elMettant.title = titreProposition; }
+    if (beneficiantChoisi) { _remplirSelectLotMEC(elBenef, beneficiantChoisi); elBenef.style.background = '#fffbe6'; elBenef.title = titreProposition; }
+  });
+}
 function collecterCategoriesRisqueLot() {
   var out = {};
   CATEGORIES_RISQUE_LOT.forEach(function (c) {
