@@ -5608,8 +5608,30 @@ function assistantDepouillementEnregistrer() {
   var faits = affaireFaits(affaire);
   CHAMPS_ASSISTANT_DEPOUILLEMENT.forEach(function (champDef) {
     var val = _assistantDepouillementEtat.reponses[champDef.id];
-    if (champDef.multi) faits.observations = val.slice();
-    else faits[champDef.id] = (val || '').trim();
+    if (champDef.multi) { faits.observations = val.slice(); return; }
+    var texteFinal = (val || '').trim();
+    faits[champDef.id] = texteFinal;
+    // [03/12, demande d'Alain] Pour les 8 champs "mec_*", on derive --
+    // jamais on n'invente -- une suggestion de statut/mettant pour le
+    // tableau manuel "Mise en commun des moyens", a partir du SEUL texte
+    // qu'Alain vient de valider lui-meme (cf. _deduireStatutMecDepuisTexte
+    // et _extraireLotDepuisNomDocument plus bas). Ces suggestions sont
+    // seulement stockees ici ; c'est afficherReperesMiseEnCommun() qui
+    // les proposera dans le formulaire, sans jamais ecraser une decision
+        // deja prise.
+    if (champDef.id.indexOf('mec_') === 0) {
+      var cleMoyen = champDef.id.slice(4);
+      faits['mec_' + cleMoyen + '_statutSuggere'] = _deduireStatutMecDepuisTexte(texteFinal);
+      var mettantDeduit = null;
+      if (texteFinal) {
+        var candidatsChamp = (_assistantDepouillementEtat.candidatsParChamp || {})[champDef.id] || [];
+        var candidatCorrespondant = candidatsChamp.filter(function (c) { return c.texte === texteFinal; })[0];
+        if (candidatCorrespondant && candidatCorrespondant.sources && candidatCorrespondant.sources.length) {
+          mettantDeduit = _extraireLotDepuisNomDocument(candidatCorrespondant.sources[0]);
+        }
+      }
+      faits['mec_' + cleMoyen + '_mettantSuggere'] = mettantDeduit;
+    }
   });
   persistAffaires();
   fermerAssistantDepouillement();
@@ -9763,6 +9785,36 @@ function restaurerMiseEnCommun(mec) {
 // l'assistant de depouillement a repere/valide dans les CBT (faits.mec_<id>)
 // -- jamais ecrit dans mec[k] lui-meme : juste une indication a cote pour
 // verifier la coherence avec le statut choisi, Alain reste seul decisionnaire.
+// [03/12, demande d'Alain, suite] Devine 'commun' ou 'propre' UNIQUEMENT a
+// partir du texte qu'Alain vient lui-meme de valider dans l'assistant --
+// jamais a partir d'une supposition sur l'origine du texte (suggestion
+// A/B ou passage reellement trouve dans un CBT). Les tournures de
+// negation sont testees en premier (plus specifiques) pour eviter qu'une
+// phrase du type "aucune mutualisation n'est retenue" ne soit lue comme
+// positive a cause du mot "mutualisation". Renvoie null (on ne devine
+// rien, le champ reste "Non renseigne") si aucun motif net ne ressort.
+function _deduireStatutMecDepuisTexte(texte) {
+  if (!texte) return null;
+  var t = texte.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  var negations = ['aucun', 'aucune', 'pas de ', "n'est prevu", "n'est prevue", 'chaque entreprise dispose', 'chaque entreprise met en oeuvre', 'chaque entreprise organise', 'chaque entreprise assure', 'propre a chaque entreprise', 'reste propre a chaque'];
+  for (var i = 0; i < negations.length; i++) { if (t.indexOf(negations[i]) !== -1) return 'propre'; }
+  var affirmations = ['mutualis', 'mis en commun', 'mise en commun', 'au benefice', 'convention de pret', 'convention de mise a disposition'];
+  for (var j = 0; j < affirmations.length; j++) { if (t.indexOf(affirmations[j]) !== -1) return 'commun'; }
+  return null;
+}
+// [03/12, demande d'Alain, suite] Devine le lot probable a partir du nom
+// du document CBT source (ex : "CBT Gros Oeuvre - CHALONNES SUR LOIRE.pdf"
+// -> "Gros Oeuvre") -- purement mecanique (prefixe "CBT", puis tout avant
+// un eventuel " - <lieu>", extension retiree) ; si le nom du fichier ne
+// suit pas ce schema, renvoie null plutot que de deviner n'importe quoi.
+function _extraireLotDepuisNomDocument(nomDoc) {
+  if (!nomDoc) return null;
+  var nom = nomDoc.replace(/\.[a-zA-Z0-9]{2,5}$/, '');
+  var m = /^CBT\s+(.+?)(\s*-\s*.+)?$/i.exec(nom.trim());
+  if (!m || !m[1]) return null;
+  var lot = m[1].trim();
+  return lot ? lot : null;
+}
 function afficherReperesMiseEnCommun(faits) {
   faits = faits || {};
   MEC_MOYENS.forEach(function(m){
@@ -9772,6 +9824,34 @@ function afficherReperesMiseEnCommun(faits) {
     var val = faits['mec_'+k];
     el.textContent = val ? val : '—';
     el.title = val || '';
+    // [03/12, demande d'Alain] Si Alain n'a encore pris AUCUNE decision
+    // pour ce moyen (statut/mettant/beneficiant tous vides), on propose
+    // dans le formulaire le statut et le mettant deduits de sa propre
+    // validation dans l'assistant -- jamais si une decision existe deja.
+    // Rien n'est enregistre ici : Alain doit toujours valider et
+    // sauvegarder lui-meme l'onglet "Intervenants" pour que ce soit pris
+    // en compte dans le PGC genere.
+    var elStatut = document.getElementById('mec-'+k+'-statut');
+    var elMettant = document.getElementById('mec-'+k+'-mettant');
+    var elBenef = document.getElementById('mec-'+k+'-benef');
+    if (!elStatut || !elMettant || !elBenef) return;
+    var decisionDejaPrise = elStatut.value || elMettant.value.trim() || elBenef.value.trim();
+    if (decisionDejaPrise) return;
+    var statutSuggere = faits['mec_'+k+'_statutSuggere'];
+    var mettantSuggere = faits['mec_'+k+'_mettantSuggere'];
+    if (statutSuggere) {
+      elStatut.value = statutSuggere;
+      elStatut.style.background = '#fffbe6';
+      elStatut.title = "Propose automatiquement d'apres votre validation dans l'assistant de depouillement -- a verifier, puis a enregistrer dans l'onglet Intervenants.";
+      if (statutSuggere === 'commun' && mettantSuggere) {
+        elMettant.value = mettantSuggere;
+        elMettant.style.background = '#fffbe6';
+        elMettant.title = elStatut.title;
+        elBenef.value = 'Tous les lots';
+        elBenef.style.background = '#fffbe6';
+        elBenef.title = elStatut.title;
+      }
+    }
   });
 }
 
