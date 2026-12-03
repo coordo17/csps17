@@ -5397,10 +5397,25 @@ async function lancerAssistantDepouillement() {
     });
     var faits = affaireFaits(affaire);
     var reponses = {};
+    var reponsesLots = {};
     CHAMPS_ASSISTANT_DEPOUILLEMENT.forEach(function (champDef) {
       // Pre-remplissage avec ce qui est deja enregistre -- une relecture ne
       // doit jamais faire perdre un champ deja valide par Alain.
       reponses[champDef.id] = champDef.multi ? (faits.observations || []).slice() : (faits[champDef.id] || '');
+      // [03/12, demande d'Alain] Pour les 8 moyens de mise en commun, on
+      // pre-remplit aussi le lot mettant/beneficiant directement ici dans
+      // l'assistant (et plus seulement, plus bas, dans le tableau manuel) :
+      // priorite au choix explicite deja fait par Alain (_mettantChoisi /
+      // _beneficiantChoisi), sinon on propose la deduction automatique deja
+      // existante (_mettantSuggere) a titre indicatif -- rien n'est impose,
+      // Alain peut toujours changer la selection avant d'enregistrer.
+      if (champDef.id.indexOf('mec_') === 0) {
+        var cleMoyenInit = champDef.id.slice(4);
+        reponsesLots[champDef.id] = {
+          mettant: faits['mec_' + cleMoyenInit + '_mettantChoisi'] || faits['mec_' + cleMoyenInit + '_mettantSuggere'] || '',
+          benef: faits['mec_' + cleMoyenInit + '_beneficiantChoisi'] || ''
+        };
+      }
     });
     _assistantDepouillementEtat = {
       affaireId: affaire.id,
@@ -5408,7 +5423,8 @@ async function lancerAssistantDepouillement() {
       nbDocumentsLus: resultat.nbDocumentsLus,
       nbDocumentsTotal: resultat.nbDocumentsTotal,
       etapeIndex: 0,
-      reponses: reponses
+      reponses: reponses,
+      reponsesLots: reponsesLots
     };
     afficherEcranAssistantDepouillement();
   } catch (err) {
@@ -5429,6 +5445,17 @@ function _assistantDepouillementSauverTexteCourant() {
   if (!champDef || champDef.multi) return;
   var zone = document.getElementById('assistant-depouillement-texte');
   if (zone) _assistantDepouillementEtat.reponses[champDef.id] = zone.value;
+  // [03/12, demande d'Alain] Memorise aussi, pour les 8 moyens de mise en
+  // commun, le lot choisi dans les deux menus deroulants de cet ecran.
+  if (champDef.id.indexOf('mec_') === 0) {
+    var selMettant = document.getElementById('assistant-mec-mettant');
+    var selBenef = document.getElementById('assistant-mec-benef');
+    var precedent = _assistantDepouillementEtat.reponsesLots[champDef.id] || {};
+    _assistantDepouillementEtat.reponsesLots[champDef.id] = {
+      mettant: selMettant ? selMettant.value : (precedent.mettant || ''),
+      benef: selBenef ? selBenef.value : (precedent.benef || '')
+    };
+  }
 }
 
 // Les gestionnaires ci-dessous prennent des INDEX (jamais le texte lui-meme
@@ -5516,6 +5543,18 @@ function afficherEcranAssistantDepouillement() {
     + '<div style="height:6px;background:var(--border);border-radius:3px;margin:8px 0 20px;overflow:hidden;"><div style="height:100%;width:' + Math.round((etat.etapeIndex / total) * 100) + '%;background:var(--blue-dark);"></div></div>'
     + '<h2 style="color:var(--blue-dark);margin-bottom:14px;">' + icEscAttr(champDef.label) + '</h2>';
 
+  // [03/12, demande d'Alain] Pour les 8 moyens de mise en commun, on
+  // renseigne ici-meme -- juste sous le titre, pour ne pas le chercher plus
+  // bas ni l'oublier -- QUEL lot met en oeuvre le moyen et POUR QUELS lots,
+  // avec les memes menus deroulants (bases sur les lots de l'affaire) que
+  // dans le tableau "Mise en commun des moyens (PGC Sec3 b)".
+  if (champDef.id.indexOf('mec_') === 0) {
+    html += '<div style="display:flex;gap:16px;flex-wrap:wrap;padding:10px 12px;border:1px solid var(--border);border-radius:8px;margin-bottom:16px;background:var(--blue-xl);">'
+      + '<div style="flex:1;min-width:200px;"><label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Lot mettant en \u0153uvre</label><select id="assistant-mec-mettant" style="width:100%;padding:6px;border:1px solid var(--border);border-radius:6px;font-family:inherit;"></select></div>'
+      + '<div style="flex:1;min-width:200px;"><label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Lot(s) b\u00e9n\u00e9ficiant(s)</label><select id="assistant-mec-benef" style="width:100%;padding:6px;border:1px solid var(--border);border-radius:6px;font-family:inherit;"></select></div>'
+      + '</div>';
+  }
+
   if (!candidats.length) {
     html += '<p style="color:var(--text-light);font-size:13px;margin-bottom:12px;">Aucun passage repere automatiquement dans les documents pour ce champ — a completer a la main si besoin, ou laisser vide.</p>';
     if (champDef.suggestionsVide && champDef.suggestionsVide.length) {
@@ -5567,6 +5606,11 @@ function afficherEcranAssistantDepouillement() {
     + '</div>'
     + '</div>';
   overlay.innerHTML = html;
+  if (champDef.id.indexOf('mec_') === 0) {
+    var lotsCourants = etat.reponsesLots[champDef.id] || {};
+    _remplirSelectLotMEC(document.getElementById('assistant-mec-mettant'), lotsCourants.mettant || '');
+    _remplirSelectLotMEC(document.getElementById('assistant-mec-benef'), lotsCourants.benef || '');
+  }
 }
 
 function _rendreEcranRecapAssistant(overlay, etat) {
@@ -5631,6 +5675,13 @@ function assistantDepouillementEnregistrer() {
         }
       }
       faits['mec_' + cleMoyen + '_mettantSuggere'] = mettantDeduit;
+      // [03/12, demande d'Alain, suite] Choix explicite du lot fait
+      // directement dans l'assistant (menus deroulants sous le titre) --
+      // prioritaire sur la deduction automatique ci-dessus des qu'Alain l'a
+      // renseigne.
+      var lotsChoisis = (_assistantDepouillementEtat.reponsesLots || {})[champDef.id] || {};
+      faits['mec_' + cleMoyen + '_mettantChoisi'] = (lotsChoisis.mettant || '').trim() || null;
+      faits['mec_' + cleMoyen + '_beneficiantChoisi'] = (lotsChoisis.benef || '').trim() || null;
     }
   });
   persistAffaires();
@@ -9903,19 +9954,32 @@ function afficherReperesMiseEnCommun(faits) {
     // ce stade) : il reste a revalider dans l'assistant pour l'obtenir.
     var statutSuggere = faits['mec_'+k+'_statutSuggere'];
     if (statutSuggere === undefined) statutSuggere = _deduireStatutMecDepuisTexte(val);
-    var mettantSuggere = faits['mec_'+k+'_mettantSuggere'];
+    // [03/12, demande d'Alain, suite] Le lot choisi explicitement dans
+    // l'assistant (menus deroulants sous le titre) prime sur la deduction
+    // automatique a partir du nom du document CBT.
+    var mettantChoisi = faits['mec_'+k+'_mettantChoisi'];
+    var beneficiantChoisi = faits['mec_'+k+'_beneficiantChoisi'];
+    var mettantSuggere = mettantChoisi || faits['mec_'+k+'_mettantSuggere'];
+    var titreProposition = "Propose automatiquement d'apres votre validation dans l'assistant de depouillement -- a verifier, puis a enregistrer dans l'onglet Intervenants.";
     if (statutSuggere) {
       elStatut.value = statutSuggere;
       elStatut.style.background = '#fffbe6';
-      elStatut.title = "Propose automatiquement d'apres votre validation dans l'assistant de depouillement -- a verifier, puis a enregistrer dans l'onglet Intervenants.";
+      elStatut.title = titreProposition;
       if (statutSuggere === 'commun' && mettantSuggere) {
         _remplirSelectLotMEC(elMettant, mettantSuggere);
         elMettant.style.background = '#fffbe6';
-        elMettant.title = elStatut.title;
-        _remplirSelectLotMEC(elBenef, 'Tous les lots');
+        elMettant.title = titreProposition;
+        _remplirSelectLotMEC(elBenef, beneficiantChoisi || 'Tous les lots');
         elBenef.style.background = '#fffbe6';
-        elBenef.title = elStatut.title;
+        elBenef.title = titreProposition;
       }
+    } else if (mettantChoisi || beneficiantChoisi) {
+      // [03/12, suite] Alain a explicitement choisi un lot dans l'assistant
+      // meme si aucun statut n'a pu etre deduit du texte valide (ex: texte
+      // modifie a la main) -- on le propose quand meme, le statut reste a
+      // sa charge.
+      if (mettantChoisi) { _remplirSelectLotMEC(elMettant, mettantChoisi); elMettant.style.background = '#fffbe6'; elMettant.title = titreProposition; }
+      if (beneficiantChoisi) { _remplirSelectLotMEC(elBenef, beneficiantChoisi); elBenef.style.background = '#fffbe6'; elBenef.title = titreProposition; }
     }
   });
 }
