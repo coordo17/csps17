@@ -984,9 +984,11 @@
               <input type="file" id="planning-import-input" accept=".pdf" style="display:none;" onchange="planningFichierChoisi(event)">
               <button type="button" class="btn btn-outline btn-sm" onclick="entrepriseChoisirFichier()">&#128231; Importer une entreprise (fichier)</button>
               <input type="file" id="entreprise-import-input" accept=".pdf,.docx,.txt,.eml" style="display:none;" onchange="entrepriseFichierChoisi(event)">
+              <button type="button" class="btn btn-outline btn-sm" onclick="proposerLotsDepuisCBT()">&#129521; Proposer les lots (CBT)</button>
             </div>
             <p style="font-size:11px;color:var(--text-light);margin-top:6px;">Lit le tableau d'un planning PDF (type export MS Project) et propose une Date d'intervention + Duree par entreprise, par rapprochement de mots-cles avec son lot. Aucune IA — lecture du texte du PDF uniquement. Vous validez/corrigez chaque ligne avant application.</p>
             <p style="font-size:11px;color:var(--text-light);margin-top:4px;">Import entreprise (mail/pièce .pdf, .docx, .txt, .eml) : repère nom, lot, contact, effectif, tél., mail et SIRET par motifs de texte (aucune IA) et ouvre une nouvelle carte à vérifier. Le SIRET repéré permet ensuite de remplir raison sociale/adresse officielles via « Vérifier au registre officiel ».</p>
+            <p style="font-size:11px;color:var(--text-light);margin-top:4px;">Avant signature des devis : « Proposer les lots (CBT) » crée une carte par lot déjà repéré dans les CBT déposés et pas encore présent ci-dessus, avec le lot (+ date/durée si un planning est déjà importé pour ce corps de métier) pré-rempli — la raison sociale reste à renseigner quand une entreprise réelle sera désignée pour ce lot.</p>
           </div>
         </div>
 
@@ -1544,6 +1546,70 @@ function addEntreprise(type) {
   div.innerHTML = h;
   document.getElementById('entreprise-list').appendChild(div);
   if (typeof icCarteEntreprise === 'function') icCarteEntreprise(div, type);
+}
+
+// ============================================================================
+// Proposer les lots connus (CBT) dans Intervenants (03/12, demande d'Alain :
+// "si les intervenants se remplissent directement avec les lots metier et
+// dates, nous avons la base, quand une entreprise est selectionnee, je
+// renseigne le lot"). Avant signature des devis, il n'y a pas encore
+// d'entreprises reelles -- seulement des lots connus via les CBT deja
+// deposes au dossier. Cree une carte entreprise par lot CBT pas encore
+// present dans Intervenants (meme heuristique que _listeLotsAffaireMEC/
+// _extraireLotDepuisNomDocument), avec uniquement le champ Lot rempli (+
+// Date/Duree si un planning deja importe couvre ce metier, via
+// icMetiersDuLot). Raison sociale et le reste restent vides, a completer
+// par Alain quand une entreprise reelle est designee pour ce lot. Rien
+// n'est enregistre ici : comme pour l'import entreprise par fichier, les
+// champs sont simplement pre-remplis dans le formulaire, a verifier avant
+// Enregistrer l'affaire.
+// ============================================================================
+function proposerLotsDepuisCBT() {
+  var presents = [];
+  document.querySelectorAll('.ent-lot').forEach(function (inp) {
+    var v = _normaliserLibelleLotMEC(inp.value);
+    if (v) presents.push(v);
+  });
+  var tousLots = _listeLotsAffaireMEC();
+  var nouveaux = tousLots.filter(function (lot) {
+    return presents.indexOf(_normaliserLibelleLotMEC(lot)) === -1;
+  });
+  if (!nouveaux.length) {
+    showToast('Aucun nouveau lot CBT à proposer (déjà présents dans Intervenants, ou aucun CBT déposé).', 'success');
+    return;
+  }
+  var affaireCourante = (typeof currentAffaireObj === 'function') ? currentAffaireObj() : null;
+  var periodesPlanning = affaireCourante ? planningFaitsActifs(affaireCourante).lots : [];
+  nouveaux.forEach(function (lot) {
+    addEntreprise('principale');
+    var cards = document.querySelectorAll('#entreprise-list .entreprise-card');
+    var carte = cards[cards.length - 1];
+    var lotEl = carte.querySelector('.ent-lot');
+    if (lotEl) lotEl.value = lot;
+    var metiersLot = icMetiersDuLot(lot);
+    if (metiersLot.length && periodesPlanning.length) {
+      var correspondances = periodesPlanning.filter(function (p) {
+        var metiersPeriode = icMetiersDuLot(_libelleLotPourPeriode(p.label));
+        return metiersPeriode.some(function (m) { return metiersLot.indexOf(m) !== -1; });
+      });
+      if (correspondances.length) {
+        var debut = null, fin = null;
+        correspondances.forEach(function (p) {
+          if (!debut || new Date(p.debut) < new Date(debut)) debut = p.debut;
+          if (!fin || new Date(p.fin) > new Date(fin)) fin = p.fin;
+        });
+        var dateEl = carte.querySelector('.ent-dateInterv');
+        var dureeEl = carte.querySelector('.ent-duree');
+        if (dateEl && debut) dateEl.value = debut.slice(0, 10);
+        if (dureeEl && debut && fin) {
+          var jours = Math.max(1, Math.round((new Date(fin) - new Date(debut)) / 86400000));
+          dureeEl.value = jours + ' jours';
+        }
+      }
+    }
+  });
+  if (typeof rafraichirListesLotsMiseEnCommun === 'function') rafraichirListesLotsMiseEnCommun();
+  showToast(nouveaux.length + ' lot(s) CBT ajouté(s) dans Intervenants (raison sociale à compléter quand l\'entreprise sera désignée) — pensez à Enregistrer l\'affaire', 'success');
 }
 
 // ============================================================================
