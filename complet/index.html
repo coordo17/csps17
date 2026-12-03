@@ -9788,6 +9788,17 @@ function _listeLotsAffaireMEC() {
     var v = (inp.value || '').trim();
     if (v && lots.indexOf(v) === -1) lots.push(v);
   });
+  // [03/12, suite -- demande d'Alain] A defaut de fiches entreprises deja
+  // creees (chantier encore en etudes), on propose aussi les lots devinables
+  // depuis le nom des documents CBT deja deposes au dossier (meme
+  // heuristique que pour le "mettant" suggere automatiquement, cf.
+  // _extraireLotDepuisNomDocument) : ca permet de choisir un lot des le
+  // depot des CBT, sans attendre que les fiches entreprises soient creees.
+  var affaireCourante = (typeof currentAffaireObj === 'function') ? currentAffaireObj() : null;
+  ((affaireCourante && affaireCourante.rjc) || []).forEach(function (e) {
+    var lot = _extraireLotDepuisNomDocument(e.fichierNom || e.ref || '');
+    if (lot && lots.indexOf(lot) === -1) lots.push(lot);
+  });
   return lots;
 }
 function _remplirSelectLotMEC(sel, valeurActuelle) {
