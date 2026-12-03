@@ -9837,7 +9837,14 @@ function afficherReperesMiseEnCommun(faits) {
     if (!elStatut || !elMettant || !elBenef) return;
     var decisionDejaPrise = elStatut.value || elMettant.value.trim() || elBenef.value.trim();
     if (decisionDejaPrise) return;
+    // [03/12, suite] Repli : si ce champ a ete valide AVANT l'ajout de ce
+    // mecanisme (donc sans _statutSuggere stocke), on deduit quand meme le
+    // statut a la volee a partir du texte deja enregistre -- pas besoin de
+    // revalider dans l'assistant juste pour ca. Le "mettant" en revanche ne
+    // peut pas etre retrouve ainsi (il depend du document source, perdu a
+    // ce stade) : il reste a revalider dans l'assistant pour l'obtenir.
     var statutSuggere = faits['mec_'+k+'_statutSuggere'];
+    if (statutSuggere === undefined) statutSuggere = _deduireStatutMecDepuisTexte(val);
     var mettantSuggere = faits['mec_'+k+'_mettantSuggere'];
     if (statutSuggere) {
       elStatut.value = statutSuggere;
