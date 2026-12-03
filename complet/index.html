@@ -9687,6 +9687,19 @@ function _blocCategorieRisqueNatif(b, lettre, titre, paragraphes, mettant, benef
     var texteRestant = p, titreMesure = '';
     var m = RE_TITRE_MESURE_PGC.exec(texteRestant);
     if (m) { titreMesure = m[1]; texteRestant = texteRestant.slice(m[0].length); }
+    // [Fix 03/12 -- audit comparatif Chalonnes vs Fred] contrairement a
+    // wP/wH2/wFL/wLi, ce tableau construisait ses cellules a la main et ne
+    // passait jamais par _extraireRefsLegalesParenthese -- les references
+    // legales entre parentheses (ex. "(articles R.4534-4, R.4534-5 et
+    // R.4534-6 du Code du travail)") survivaient donc telles quelles dans
+    // l'export PGC alors que window._pgcSansRefsLegales est actif pour
+    // tout le reste du document. Memes regles que wP en mode PGC : on
+    // retire silencieusement, jamais de note grise ici (ce tableau n'a
+    // pas de mode "harmonisation").
+    if (window._pgcSansRefsLegales) {
+      if (titreMesure) titreMesure = _extraireRefsLegalesParenthese(titreMesure).texte;
+      texteRestant = _extraireRefsLegalesParenthese(texteRestant).texte;
+    }
     return [{text: titreMesure || '—', b: true}, {text: texteRestant}, mettantAff || '—', beneficiantAff || '—'];
   });
   if (lignes.length) {
