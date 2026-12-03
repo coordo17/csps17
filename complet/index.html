@@ -1205,6 +1205,7 @@
           <button type="button" class="btn btn-outline btn-sm" onclick="ouvrirFaitsInspection()">Inspection commune préalable</button>
           <button type="button" class="btn btn-outline btn-sm" style="margin-left:4px;" onclick="ouvrirFaitsContraintes()">Réseaux / contraintes du site</button>
           <button type="button" class="btn btn-outline btn-sm" style="margin-left:4px;" onclick="ouvrirMesuresCoordination()">Mesures de coordination (travaux spécifiques)</button>
+          <button type="button" class="btn btn-outline btn-sm" style="margin-left:4px;" onclick="ouvrirRisquesParLot()">Risques et mesures par lot (CBT)</button>
           <button type="button" class="btn btn-outline btn-sm" style="margin-left:4px;" onclick="ouvrirFaitsPlanning()">Planning / co-activités</button>
           <button type="button" class="btn btn-outline btn-sm" style="margin-left:4px;" onclick="ouvrirPeriodesPlanning()">Phasage par période</button>
           <button type="button" class="btn btn-outline btn-sm" style="margin-left:4px;" onclick="ouvrirFaitsCR()">CR de réunion</button>
@@ -4499,6 +4500,62 @@ function enregistrerMesuresCoordination(affaire) {
   });
   persistAffaires();
   showToast('Mesures de coordination enregistrees', 'success');
+}
+
+// [Portage PGC, point A3 de l'audit "lot reel vs categorie generique",
+// demande d'Alain du 03/12] Risques et mesures par lot reel : memes
+// garde-fous que ouvrirMesuresCoordination()/cbtInterfaces ci-dessus --
+// liste les constats CBT reperes automatiquement par metier
+// (affaire.faits.cbtPoints, cf. extraireFaitsCBTParLot, deterministe,
+// mots-cles, aucune IA), groupes par metier/lot reel de l'affaire. Alain
+// coche ceux a retenir et REDIGE LUI-MEME la mesure CSPS -- jamais une
+// mesure pre-remplie ou devinee a sa place.
+function ouvrirRisquesParLot() {
+  var affaire = currentAffaireObj();
+  if (!affaire) { showToast('Ouvrez une affaire avant de saisir ces faits', 'error'); return; }
+  var f = affaireFaits(affaire);
+  if (!f.cbtPoints) f.cbtPoints = {};
+  var metiers = Object.keys(f.cbtPoints).filter(function (k) { return (f.cbtPoints[k] || []).length; });
+  var html = '<p style="margin-bottom:10px;font-size:13px;color:var(--text-light);">'
+    + 'Constats repérés automatiquement dans les CBT déposés (mots-clés, aucune IA), groupés par métier/lot. Cochez ceux à inclure dans le PGC (section « Risques et mesures par lot ») et rédigez vous-même la mesure CSPS retenue.</p>';
+  if (!metiers.length) {
+    html += '<p style="font-size:13px;color:var(--text-light);">Aucun constat repéré pour l\'instant dans les CBT déposés pour cette affaire.</p>';
+  } else {
+    var lotsAffaire = (affaire.entreprises || []).filter(function (e) { return e && e.lot; });
+    metiers.forEach(function (k) {
+      var lotsDuMetier = lotsAffaire.filter(function (e) { return icMetiersDuLot(e.lot).indexOf(k) !== -1; }).map(function (e) { return e.lot; });
+      var vusLotsDuMetier = lotsDuMetier.filter(function (v, i, a) { return a.indexOf(v) === i; });
+      var labelMetier = vusLotsDuMetier.length ? vusLotsDuMetier.join(' / ') : k.replace(/_/g, ' ');
+      html += '<div style="font-weight:700;color:var(--blue-dark);margin:12px 0 4px;text-transform:uppercase;font-size:12px;">' + icEscAttr(labelMetier) + '</div>';
+      (f.cbtPoints[k] || []).forEach(function (it, i) {
+        var id = k + '-' + i;
+        html += '<div style="border:1px solid var(--border);border-radius:6px;padding:10px;margin-bottom:10px;">'
+          + '<div style="font-weight:700;margin-bottom:4px;">' + icEscAttr(it.theme) + '</div>'
+          + '<div style="font-size:12.5px;color:var(--text-light);font-style:italic;margin-bottom:6px;">« ' + icEscAttr(it.texte) + ' » — source : ' + icEscAttr(it.source) + '</div>'
+          + '<label style="display:flex;align-items:center;gap:8px;text-transform:none;font-size:14px;margin-bottom:6px;">'
+          + '<input type="checkbox" id="rpl-inclus-' + id + '"' + (it.inclus ? ' checked' : '') + '> Inclure dans le PGC</label>'
+          + '<textarea id="rpl-mesure-' + id + '" rows="2" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:6px;font-family:inherit;" placeholder="Mesure CSPS retenue (rédigée par vous)">' + icEscAttr(it.mesure) + '</textarea>'
+          + '</div>';
+      });
+    });
+  }
+  openDocModal('Risques et mesures par lot (CBT)', html, 'Enregistrer', function () {
+    enregistrerRisquesParLot(affaire);
+  });
+}
+function enregistrerRisquesParLot(affaire) {
+  var f = affaireFaits(affaire);
+  Object.keys(f.cbtPoints || {}).forEach(function (k) {
+    (f.cbtPoints[k] || []).forEach(function (it, i) {
+      var id = k + '-' + i;
+      var cb = document.getElementById('rpl-inclus-' + id);
+      var ta = document.getElementById('rpl-mesure-' + id);
+      if (cb) it.inclus = cb.checked;
+      if (ta) it.mesure = ta.value.trim();
+    });
+  });
+  persistAffaires();
+  showToast('Risques par lot enregistrés', 'success');
 }
 
 // ============================================================================
@@ -10322,6 +10379,33 @@ function _tableauMesuresCoordinationNatif(cbtInterfaces) {
   return b;
 }
 
+// [Portage PGC, point A3 de l'audit "lot reel vs categorie generique",
+// demande d'Alain du 03/12] Fred organise ses tableaux de risques par LOT
+// REEL du chantier (ex. "F. Terrassements et VRD") plutot que par
+// categorie reglementaire generique a->g. Ce tableau complementaire
+// (jamais a la place du bloc a->g, qui reste impose par R.4532-44-3deg)
+// restitue, par lot reel de l'affaire, les constats CBT reperes
+// automatiquement (affaire.faits.cbtPoints, deterministe, aucune IA) et
+// valides/completes par Alain via ouvrirRisquesParLot() -- jamais un
+// constat brut jamais relu, jamais une mesure devinee a sa place.
+function _tableauRisquesParLotNatif(data, faits) {
+  var cbtPoints = (faits || {}).cbtPoints || {};
+  var entreprises = (data.entreprises || []).filter(function(e){ return e && e.lot; });
+  var blocs = '';
+  Object.keys(cbtPoints).forEach(function(metier) {
+    var points = (cbtPoints[metier] || []).filter(function(it){ return it && it.inclus && it.mesure; });
+    if (!points.length) return;
+    var lotsDuMetier = entreprises.filter(function(e){ return icMetiersDuLot(e.lot).indexOf(metier) !== -1; }).map(function(e){ return e.lot; });
+    var nomsLots = lotsDuMetier.filter(function(v,i,a){ return a.indexOf(v) === i; });
+    var titreLot = nomsLots.length ? nomsLots.join(' / ') : metier.replace(/_/g, ' ');
+    var rows = points.map(function(it){ return [it.texte, it.mesure]; });
+    blocs += wP(titreLot, {b:true, sz:19, spacing:40});
+    blocs += wTable(['Risque identifié (CBT)', 'Sujétions & Prévention CSPS retenue'], rows, [4200, 4800]);
+  });
+  if (!blocs) return '';
+  return wH2('Risques et mesures par lot réel (constats CBT)') + blocs;
+}
+
 // [Portage PGC Etape 3 - 12/11, demande d'Alain : "meme mise en page" que
 // Harmo] Section 3 complete du PGC : categories a-g de l'article
 // R.4532-44-3deg (texte reglementaire repris quasi mot pour mot d'Harmo),
@@ -10544,6 +10628,11 @@ function corpsSection3PGCNatif(data, faits) {
     b += wP('Risques identifiés pour les métiers présents sur ce chantier, de gravité élevée (G\u22654) — le détail complet, toutes gravités, figure dans l\'inspection commune de chaque entreprise.', {sz:17, spacing:60, color:'64748b'});
     b += wTable(['Métier (lot)', 'Situation / risque', 'Mesure de prévention'], lignesMetiers, [2200, 2800, 4000]);
   }
+
+  // A3 (audit comparatif Fred) : tableaux de risques par lot reel,
+  // places apres le bloc a->g complet (meme convention que g/meteo/
+  // matrice-metier ci-dessus, decidee avec Alain le 26/11).
+  b += _tableauRisquesParLotNatif(data, faits);
 
   b += corpsMeteoNatif(data);
 
