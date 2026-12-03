@@ -4890,6 +4890,22 @@ var CBT_THEMES_LOT = [
   { theme: 'Accès en toiture / moyens d’accès', mots: ['échelle à crinoline', 'echelle a crinoline', 'tour d’escalier', 'nacelle', 'pemp', 'sauts de loup', 'cadenas à code', 'cadenas a code', 'plateforme élévatrice', 'plateforme elevatrice'] },
   { theme: 'Sous-traitance', mots: ['sous-traitance', 'agrément du sous-traitant', 'agrement du sous-traitant', 'plan de sous-traitance'] },
   { theme: 'Mise sous tension / contrôle initial', mots: ['mise sous tension', 'contrôle initial', 'controle initial', 'vérification initiale', 'verification initiale', 'organisme agréé', 'organisme agree'] },
+  // 03/12 (suite de l'audit "liste des corrections pour un PGC identique a
+  // celui de Fred", exercice_auray_risques_mesures.md /
+  // audit_auray_points_confirmes.md) : 8 themes supplementaires,
+  // generalises (mots-cles generiques, aucun texte specifique a Auray
+  // repris ici) -- situations reperees DANS LE CBT D'UN SEUL LOT (a la
+  // difference de CBT_THEMES_INTERFACE, qui concerne des interfaces entre
+  // deux lots). Memes principes : detection deterministe sans IA, jamais
+  // une mesure pre-remplie ou devinee a la place d'Alain.
+  { theme: 'Inspection commune préalable', mots: ["inspection commune", "sans avoir fait l'inspection commune", "sans inspection commune"] },
+  { theme: 'Opération de levage', mots: ['opération de levage', 'operation de levage', "zone de manœuvre de l'engin", "zone de manoeuvre de l'engin", "vérification de l'engin de levage", "verification de l'engin de levage", 'passage sous charge suspendue'] },
+  { theme: 'Réseaux enterrés / DT-DICT', mots: ['dt-dict', 'dict', 'récépissé dt-dict', 'recepisse dt-dict', 'guichet unique', 'déclaration de travaux'] },
+  { theme: 'Travaux en façade — chute d\'objets', mots: ['pied de façade', 'pied de facade', "chute d'objets", 'protection en pied de'] },
+  { theme: 'Produits chimiques — bac de rétention', mots: ['bac de rétention', 'bac de retention', 'bacs de rétention', 'bacs de retention', 'rétention des produits', 'retention des produits'] },
+  { theme: 'Coffret électrique de chantier', mots: ['coffret électrique', 'coffret electrique', 'coffret de prises', 'disjoncteur différentiel 30', 'disjoncteur differentiel 30'] },
+  { theme: 'Portail motorisé coulissant', mots: ['portail coulissant', 'portail autoportant', 'portail motorisé', 'portail motorise', 'dents de requin', 'butée de fin de course', 'butee de fin de course'] },
+  { theme: 'Base vie de chantier', mots: ['base vie', 'base-vie', 'base de vie', 'vestiaires de chantier', 'réfectoire de chantier', 'refectoire de chantier'] },
 ];
 // Correspondance theme CBT (CBT_THEMES_LOT) -> risque(s) du catalogue IC
 // (r1-r27) + sens (imp = subi par l'entreprise, ex = genere par
@@ -4908,6 +4924,15 @@ var CBT_THEME_RISQUES = {
   'Stockage / zone de dépôt':              [{ id: 'r16', sens: 'ex' }],
   'Périmètre / zone interdite':            [{ id: 'r24', sens: 'imp' }],
   // 'Sous-traitance' : pas de risque physique associe, volontairement absent.
+  // 'Inspection commune préalable' : procedure, pas de risque physique propre, volontairement absent.
+  // 03/12 (memes themes que ci-dessus, cf. commentaire sur CBT_THEMES_LOT) :
+  'Opération de levage':                   [{ id: 'r13', sens: 'ex' }, { id: 'r22', sens: 'ex' }],
+  'Réseaux enterrés / DT-DICT':             [{ id: 'r2',  sens: 'imp' }],
+  'Travaux en façade — chute d\'objets':    [{ id: 'r16', sens: 'ex' }],
+  'Produits chimiques — bac de rétention': [{ id: 'r3',  sens: 'ex' }],
+  'Coffret électrique de chantier':        [{ id: 'r6',  sens: 'imp' }],
+  'Portail motorisé coulissant':           [{ id: 'r22', sens: 'ex' }, { id: 'r23', sens: 'ex' }],
+  // 'Base vie de chantier' : pas de risque physique propre (confort/hygiene), volontairement absent.
 };
 function extraireFaitsCBTParLot(texte) {
   var res = [];
