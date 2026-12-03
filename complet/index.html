@@ -1111,6 +1111,52 @@
             </table>
           </div>
         </div>
+
+        <div class="form-card">
+          <div class="form-card-header" style="display:flex;justify-content:space-between;align-items:center;">&#128203; Entreprise mettant en &oelig;uvre / beneficiant par categorie (PGC &sect;3 a&#8594;f)<button type="button" class="btn btn-outline btn-sm" onclick="rafraichirListesLotsMiseEnCommun()" title="Recharge la liste des lots dans les menus ci-dessous, si vous venez d'ajouter ou de modifier une entreprise sans recharger la page">&#128260; Rafraichir les lots</button></div>
+          <div class="form-card-body">
+            <div class="organismes-note">Pour chaque categorie de mesures de coordination (R.4532-44-3&deg;), indiquez le lot qui met en &oelig;uvre la mesure et le(s) lot(s) qui en beneficient. Laissez sur "Non renseigne" si ce n'est pas encore attribue : la cellule correspondante reste "---" dans le PGC genere, comme avant, jamais une reponse inventee.</div>
+            <table style="width:100%;border-collapse:collapse;font-size:12.5px;margin-top:6px;">
+              <thead><tr style="text-align:left;color:var(--text-light);">
+                <th style="padding:4px 6px;width:46%;">Categorie</th>
+                <th style="padding:4px 6px;width:27%;">Entreprise mettant en &oelig;uvre</th>
+                <th style="padding:4px 6px;width:27%;">Entreprise(s) beneficiant</th>
+              </tr></thead>
+              <tbody>
+              <tr style="border-bottom:1px solid var(--border);">
+                <td style="padding:4px 6px;">a) Voies et zones de deplacement ou de circulation</td>
+                <td style="padding:4px 6px;"><select id="cat-a-mettant" style="width:100%;padding:4px;border:1px solid var(--border);border-radius:4px;font-size:12px;"></select></td>
+                <td style="padding:4px 6px;"><select id="cat-a-benef" style="width:100%;padding:4px;border:1px solid var(--border);border-radius:4px;font-size:12px;"></select></td>
+              </tr>
+              <tr style="border-bottom:1px solid var(--border);">
+                <td style="padding:4px 6px;">b) Manutention et levage</td>
+                <td style="padding:4px 6px;"><select id="cat-b-mettant" style="width:100%;padding:4px;border:1px solid var(--border);border-radius:4px;font-size:12px;"></select></td>
+                <td style="padding:4px 6px;"><select id="cat-b-benef" style="width:100%;padding:4px;border:1px solid var(--border);border-radius:4px;font-size:12px;"></select></td>
+              </tr>
+              <tr style="border-bottom:1px solid var(--border);">
+                <td style="padding:4px 6px;">c) Stockage et entreposage des materiaux dangereux</td>
+                <td style="padding:4px 6px;"><select id="cat-c-mettant" style="width:100%;padding:4px;border:1px solid var(--border);border-radius:4px;font-size:12px;"></select></td>
+                <td style="padding:4px 6px;"><select id="cat-c-benef" style="width:100%;padding:4px;border:1px solid var(--border);border-radius:4px;font-size:12px;"></select></td>
+              </tr>
+              <tr style="border-bottom:1px solid var(--border);">
+                <td style="padding:4px 6px;">d) Gestion des dechets et decombres</td>
+                <td style="padding:4px 6px;"><select id="cat-d-mettant" style="width:100%;padding:4px;border:1px solid var(--border);border-radius:4px;font-size:12px;"></select></td>
+                <td style="padding:4px 6px;"><select id="cat-d-benef" style="width:100%;padding:4px;border:1px solid var(--border);border-radius:4px;font-size:12px;"></select></td>
+              </tr>
+              <tr style="border-bottom:1px solid var(--border);">
+                <td style="padding:4px 6px;">e) Enlevement des materiaux dangereux utilises</td>
+                <td style="padding:4px 6px;"><select id="cat-e-mettant" style="width:100%;padding:4px;border:1px solid var(--border);border-radius:4px;font-size:12px;"></select></td>
+                <td style="padding:4px 6px;"><select id="cat-e-benef" style="width:100%;padding:4px;border:1px solid var(--border);border-radius:4px;font-size:12px;"></select></td>
+              </tr>
+              <tr style="border-bottom:1px solid var(--border);">
+                <td style="padding:4px 6px;">f) Protections collectives, acces provisoires et installation electrique generale</td>
+                <td style="padding:4px 6px;"><select id="cat-f-mettant" style="width:100%;padding:4px;border:1px solid var(--border);border-radius:4px;font-size:12px;"></select></td>
+                <td style="padding:4px 6px;"><select id="cat-f-benef" style="width:100%;padding:4px;border:1px solid var(--border);border-radius:4px;font-size:12px;"></select></td>
+              </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
       </div>
 
       <div class="tab-content" id="tab-organismes">
@@ -2172,6 +2218,7 @@ function collectFormData() {
     },
     entreprises: entreprises,
     miseEnCommun: collecterMiseEnCommun(),
+    categoriesRisque: collecterCategoriesRisqueLot(),
     savedAt: new Date().toISOString(),
   };
 }
@@ -2714,6 +2761,7 @@ function loadAffaire(id) {
   });
   icApresChargementEntreprises(a.entreprises);
   restaurerMiseEnCommun(a.miseEnCommun);
+  restaurerCategoriesRisqueLot(a.categoriesRisque);
   afficherReperesMiseEnCommun(affaireFaits(a));
   document.getElementById('gen-progress').classList.remove('show');
   switchTabDirect('chantier');
@@ -9836,6 +9884,41 @@ function collecterMiseEnCommun() {
   });
   return mec;
 }
+// [03/12, demande d'Alain] Memes colonnes "Entreprise mettant en oeuvre" /
+// "Entreprise(s) beneficiant" que la mise en commun des moyens, mais pour
+// les 6 categories de mesures de coordination a->f (R.4532-44-3)
+// -- _blocCategorieRisqueNatif acceptait deja ces deux parametres, rien ne
+// les alimentait jusqu'ici (point releve dans l'audit comparatif avec le
+// PGC de Fred). La categorie g) n'a pas ce tableau (voir corpsSection3PGCNatif,
+// renvoi au §2.5).
+var CATEGORIES_RISQUE_LOT = [
+  ['a', 'Voies et zones de déplacement ou de circulation'],
+  ['b', 'Manutention et levage'],
+  ['c', 'Stockage et entreposage des matériaux dangereux'],
+  ['d', 'Gestion des déchets et décombres'],
+  ['e', 'Enlèvement des matériaux dangereux utilisés'],
+  ['f', 'Protections collectives, accès provisoires et installation électrique générale']
+];
+function collecterCategoriesRisqueLot() {
+  var out = {};
+  CATEGORIES_RISQUE_LOT.forEach(function (c) {
+    var lettre = c[0];
+    var elM = document.getElementById('cat-' + lettre + '-mettant');
+    var elB = document.getElementById('cat-' + lettre + '-benef');
+    var mettant = elM ? elM.value : '', beneficiant = elB ? elB.value : '';
+    if (mettant || beneficiant) out[lettre] = { mettant: mettant, beneficiant: beneficiant };
+  });
+  return out;
+}
+function restaurerCategoriesRisqueLot(cat) {
+  cat = cat || {};
+  CATEGORIES_RISQUE_LOT.forEach(function (c) {
+    var lettre = c[0];
+    var it = cat[lettre] || {};
+    var elM = document.getElementById('cat-' + lettre + '-mettant'); _remplirSelectLotMEC(elM, it.mettant || '');
+    var elB = document.getElementById('cat-' + lettre + '-benef'); _remplirSelectLotMEC(elB, it.beneficiant || '');
+  });
+}
 // [03/12, demande d'Alain] "Entreprise mettant en oeuvre" / "Entreprise(s)
 // beneficiant" passent de la saisie libre a un menu deroulant construit a
 // partir des lots deja saisis dans l'onglet Intervenants (champs .ent-lot)
@@ -9892,6 +9975,12 @@ function rafraichirListesLotsMiseEnCommun() {
     var k = m[0];
     var elM = document.getElementById('mec-'+k+'-mettant'); if (elM) _remplirSelectLotMEC(elM, elM.value);
     var elB = document.getElementById('mec-'+k+'-benef'); if (elB) _remplirSelectLotMEC(elB, elB.value);
+  });
+  // [03/12, suite] Meme rafraichissement pour les 6 categories a->f.
+  (typeof CATEGORIES_RISQUE_LOT !== 'undefined' ? CATEGORIES_RISQUE_LOT : []).forEach(function (c) {
+    var lettre = c[0];
+    var elM = document.getElementById('cat-'+lettre+'-mettant'); if (elM) _remplirSelectLotMEC(elM, elM.value);
+    var elB = document.getElementById('cat-'+lettre+'-benef'); if (elB) _remplirSelectLotMEC(elB, elB.value);
   });
 }
 function restaurerMiseEnCommun(mec) {
@@ -10141,6 +10230,11 @@ function corpsSection3PGCNatif(data, faits) {
   faits = faits || {};
   var entreprises = (data.entreprises || []).filter(function(e){ return e && e.nom; });
   var mec = data.miseEnCommun || {};
+  // [03/12, demande d'Alain] Lot mettant en oeuvre / beneficiant pour les
+  // categories a->f (collecterCategoriesRisqueLot) -- cf. CATEGORIES_RISQUE_LOT.
+  var catRisque = data.categoriesRisque || {};
+  function _catMettant(l) { return (catRisque[l] || {}).mettant || ''; }
+  function _catBenef(l) { return (catRisque[l] || {}).beneficiant || ''; }
   var am = faits.amiante || {}, pb = faits.plomb || {};
   var b = '';
   b += wH('3. Mesures de coordination (R.4532-44, 3°)');
@@ -10194,7 +10288,7 @@ function corpsSection3PGCNatif(data, faits) {
     'Circulations sur le site occupé : utilisation des voies de circulation définies par le chef d\'établissement selon son plan d\'organisation et le phasage du chantier. Vitesse des véhicules et engins adaptée en permanence aux caractéristiques des voies (largeur, pente, visibilité), à la présence de piétons et aux conditions du moment.',
     'Accès aux postes de travail en hauteur : mise en œuvre de passerelles entre les éléments de construction si nécessaire. Échafaudages de pied : l\'entreprise utilisatrice doit pouvoir justifier du bon montage par PV de conformité ou auto-contrôle ; en cas de prêt d\'échafaudage entre entreprises, une convention est signée entre les parties, avec réception de l\'échafaudage et étude d\'adéquation si l\'échafaudage est commun à plusieurs corps d\'état. Les échelles, escabeaux et marchepieds ne sont pas des postes de travail (R.4323-63) : leur usage reste toléré à titre exceptionnel, en l\'absence d\'alternative collective (échafaudage, PEMP, pas-de-loup, passerelle…), pour des travaux courts et non répétitifs à risque faible.',
     'Pour l\'accès en toiture, les accès directs par un édicule (escalier ou ascenseur) sont à privilégier. Les échelles fixes ne sont tolérées que pour des interventions exceptionnelles ne nécessitant pas de port de charges importantes (R.4323-67 et R.4323-88).'
-  ]);
+  ], _catMettant('a'), _catBenef('a'));
 
   // b) Manutention et levage
   var grueOuLevageMutualise = (mec.grue && mec.grue.statut === 'commun') || (mec.levageVertical && mec.levageVertical.statut === 'commun');
@@ -10210,7 +10304,7 @@ function corpsSection3PGCNatif(data, faits) {
     'Le conducteur d\'engin de levage doit être formé et son autorisation de conduite transmise au coordonnateur SPS. Chaque entreprise transmet au coordonnateur SPS le rapport de Vérification Générale Périodique (VGP) en cours de validité au regard de la périodicité réglementaire applicable à l\'équipement, pour chaque engin de levage utilisé sur le chantier.',
     'Aucune activité ne se déroule sous une charge en élévation, dans une zone d\'évolution physiquement délimitée (barriérage ou moyen équivalent) ; le transport de charge en survol est interdit hors de l\'emprise du chantier. Pour la manutention manuelle, utilisation de moyens aidants (transpalette…), vérification du chargement, formation des salariés et limitation du poids des colis et matériaux.',
     phraseGrueB
-  ]);
+  ], _catMettant('b'), _catBenef('b'));
   b += _tableauMiseEnCommunNatif(mec, faits);
   b += _tableauMesuresCoordinationNatif(faits.cbtInterfaces);
 
@@ -10219,7 +10313,7 @@ function corpsSection3PGCNatif(data, faits) {
     'Emplacement interdit : dans les circulations, sur les voies d\'accès (qui restent en permanence dégagées, sauf autorisation préalable du coordonnateur SPS et balisage), en bordure de fouilles, en crête de talus, ou hors de l\'emprise du chantier.',
     'Zone de stockage dédiée : délimitée, clôturée et signalée (panneautage, pictogrammes) sur la nature du danger et les consignes de sécurité associées (contact avec les mains, les yeux, etc.) ; ventilation adaptée (naturelle ou mécanique) au produit entreposé, selon les instructions du fabricant ; accès restreint au personnel autorisé (cadenas, chaînes, serrures) ; évacuation des matières dangereuses sans délai ; système de lutte contre le feu compatible avec les produits entreposés (extincteur, sable, etc.) à proximité immédiate.',
     'Utilisation par l\'opérateur : personnel formé et informé sur l\'utilisation des matériaux et substances dangereuses ; fiche de données de sécurité (FDS) accessible et présente sur la zone de travaux.'
-  ]);
+  ], _catMettant('c'), _catBenef('c'));
 
   // d) Gestion des déchets et décombres
   var cbt = faits.cbt || {};
@@ -10227,7 +10321,7 @@ function corpsSection3PGCNatif(data, faits) {
   var dechetsTexte3d = valeurChampUnifie(faits.dechets, cbt.dechets);
   if (dechetsTexte3d) paragraphesDechets.push('Gestion des déchets : ' + dechetsTexte3d);
   paragraphesDechets.push('Aucun matériau ni gravois n\'est jeté depuis une hauteur en dehors d\'une goulotte ou d\'un dispositif d\'évacuation fermé aboutissant dans une benne.');
-  b = _blocCategorieRisqueNatif(b, 'd', 'Gestion des déchets et décombres (R.4532-44-3°-d)', paragraphesDechets);
+  b = _blocCategorieRisqueNatif(b, 'd', 'Gestion des déchets et décombres (R.4532-44-3°-d)', paragraphesDechets, _catMettant('d'), _catBenef('d'));
 
   // e) Enlèvement des matériaux dangereux utilisés
   var diagAmianteE = !!(am.source && am.presence);
@@ -10242,7 +10336,7 @@ function corpsSection3PGCNatif(data, faits) {
     phraseAmiantePlombE,
     'Accès à la zone concernée interdit par un balisage.',
     phraseEnlevementE
-  ]);
+  ], _catMettant('e'), _catBenef('e'));
 
   // f) Protections collectives, accès provisoires et installation électrique
   b = _blocCategorieRisqueNatif(b, 'f', 'Protections collectives, accès provisoires et installation électrique générale (R.4532-44-3°-f)', [
@@ -10254,7 +10348,7 @@ function corpsSection3PGCNatif(data, faits) {
     'Isolement de zone pendant opération à risque localisé : lors de toute opération à risque localisé pour les tiers (manutention de vitrages, essais d\'équipements motorisés, pose d\'éléments en façade ou sur clôture), seule l\'entreprise concernée est présente dans la zone, qui est balisée ; le balisage empêche en particulier le passage du public lorsque le site est partiellement ouvert à l\'exploitation.',
     'Machines et outils : chaque équipement de travail est maintenu en état de conformité avec ses règles de conception et sa notice d\'instructions (article R.4322-1 du Code du travail), muni de l\'ensemble des protections prévues par le constructeur (carters, dispositifs d\'arrêt d\'urgence) et fait l\'objet des vérifications périodiques obligatoires prévues pour la famille d\'équipement concernée (articles R.4323-23 à R.4323-28). Les opérateurs sont formés et informés des risques propres à l\'équipement qu\'ils utilisent avant toute mise en œuvre (articles R.4323-1 et R.4323-2).',
     'Risque de noyade, d\'asphyxie, en ambiance confinée ou en zone dangereuse : si un bassin d\'infiltration ou de régulation des eaux pluviales est mis en place, ou si une intervention en espace confiné s\'avère nécessaire, elle est déclarée au coordonnateur SPS avant son démarrage, en binôme obligatoire, avec ventilation ou apport d\'air garantissant une atmosphère respirable (article R.4222-23 du Code du travail). Les produits susceptibles de dégager des vapeurs ou gaz inflammables sont stockés à l\'écart ; les opérateurs sont formés aux risques spécifiques et équipés des EPI adaptés à l\'analyse de risque réalisée.'
-  ]);
+  ], _catMettant('f'), _catBenef('f'));
 
   // g) Co-activité
   // 01/12 (audit du reste du PGC-R Chalonnes, demande d'Alain) : ce
