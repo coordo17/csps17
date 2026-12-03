@@ -991,7 +991,7 @@
         </div>
 
         <div class="form-card">
-          <div class="form-card-header">&#128230; Mise en commun des moyens (PGC &sect;3 b)</div>
+          <div class="form-card-header" style="display:flex;justify-content:space-between;align-items:center;">&#128230; Mise en commun des moyens (PGC &sect;3 b)<button type="button" class="btn btn-outline btn-sm" onclick="rafraichirListesLotsMiseEnCommun()" title="Recharge la liste des lots dans les menus Mettant / Beneficiant ci-dessous, si vous venez d'ajouter ou de modifier une entreprise sans recharger la page">&#128260; Rafraichir les lots</button></div>
           <div class="form-card-body">
             <div class="organismes-note">Pour chaque moyen, indiquez le statut retenu pour ce chantier (decision prise en reunion de preparation, ou a votre connaissance). Laissez sur "Non renseigne" si la decision n'est pas encore prise : le moyen apparaitra dans le PGC avec une formule neutre ("aucune mutualisation mentionnee a ce jour"), jamais une reponse inventee.</div>
             <table style="width:100%;border-collapse:collapse;font-size:12.5px;margin-top:6px;">
@@ -1012,8 +1012,8 @@
                   <option value="sansobjet">Sans objet</option>
                   <option value="adefinir">À définir</option>
                 </select></td>
-                <td style="padding:4px 6px;"><input type="text" id="mec-echafaudage-mettant" style="width:100%;padding:4px;border:1px solid var(--border);border-radius:4px;font-size:12px;" placeholder="Ex : Lot Gros Œuvre"></td>
-                <td style="padding:4px 6px;"><input type="text" id="mec-echafaudage-benef" style="width:100%;padding:4px;border:1px solid var(--border);border-radius:4px;font-size:12px;" placeholder="Ex : Tous les lots"></td>
+                <td style="padding:4px 6px;"><select id="mec-echafaudage-mettant" style="width:100%;padding:4px;border:1px solid var(--border);border-radius:4px;font-size:12px;"></select></td>
+                <td style="padding:4px 6px;"><select id="mec-echafaudage-benef" style="width:100%;padding:4px;border:1px solid var(--border);border-radius:4px;font-size:12px;"></select></td>
                 <td style="padding:4px 6px;color:#64748b;font-size:11px;font-style:italic;" id="mec-echafaudage-hint">—</td>
               </tr>
               <tr style="border-bottom:1px solid var(--border);">
@@ -1025,8 +1025,8 @@
                   <option value="sansobjet">Sans objet</option>
                   <option value="adefinir">À définir</option>
                 </select></td>
-                <td style="padding:4px 6px;"><input type="text" id="mec-grue-mettant" style="width:100%;padding:4px;border:1px solid var(--border);border-radius:4px;font-size:12px;" placeholder="Ex : Lot Gros Œuvre"></td>
-                <td style="padding:4px 6px;"><input type="text" id="mec-grue-benef" style="width:100%;padding:4px;border:1px solid var(--border);border-radius:4px;font-size:12px;" placeholder="Ex : Tous les lots"></td>
+                <td style="padding:4px 6px;"><select id="mec-grue-mettant" style="width:100%;padding:4px;border:1px solid var(--border);border-radius:4px;font-size:12px;"></select></td>
+                <td style="padding:4px 6px;"><select id="mec-grue-benef" style="width:100%;padding:4px;border:1px solid var(--border);border-radius:4px;font-size:12px;"></select></td>
                 <td style="padding:4px 6px;color:#64748b;font-size:11px;font-style:italic;" id="mec-grue-hint">—</td>
               </tr>
               <tr style="border-bottom:1px solid var(--border);">
@@ -1038,8 +1038,8 @@
                   <option value="sansobjet">Sans objet</option>
                   <option value="adefinir">À définir</option>
                 </select></td>
-                <td style="padding:4px 6px;"><input type="text" id="mec-levageVertical-mettant" style="width:100%;padding:4px;border:1px solid var(--border);border-radius:4px;font-size:12px;" placeholder="Ex : Lot Gros Œuvre"></td>
-                <td style="padding:4px 6px;"><input type="text" id="mec-levageVertical-benef" style="width:100%;padding:4px;border:1px solid var(--border);border-radius:4px;font-size:12px;" placeholder="Ex : Tous les lots"></td>
+                <td style="padding:4px 6px;"><select id="mec-levageVertical-mettant" style="width:100%;padding:4px;border:1px solid var(--border);border-radius:4px;font-size:12px;"></select></td>
+                <td style="padding:4px 6px;"><select id="mec-levageVertical-benef" style="width:100%;padding:4px;border:1px solid var(--border);border-radius:4px;font-size:12px;"></select></td>
                 <td style="padding:4px 6px;color:#64748b;font-size:11px;font-style:italic;" id="mec-levageVertical-hint">—</td>
               </tr>
               <tr style="border-bottom:1px solid var(--border);">
@@ -1051,8 +1051,8 @@
                   <option value="sansobjet">Sans objet</option>
                   <option value="adefinir">À définir</option>
                 </select></td>
-                <td style="padding:4px 6px;"><input type="text" id="mec-manutentionHorizontale-mettant" style="width:100%;padding:4px;border:1px solid var(--border);border-radius:4px;font-size:12px;" placeholder="Ex : Lot Gros Œuvre"></td>
-                <td style="padding:4px 6px;"><input type="text" id="mec-manutentionHorizontale-benef" style="width:100%;padding:4px;border:1px solid var(--border);border-radius:4px;font-size:12px;" placeholder="Ex : Tous les lots"></td>
+                <td style="padding:4px 6px;"><select id="mec-manutentionHorizontale-mettant" style="width:100%;padding:4px;border:1px solid var(--border);border-radius:4px;font-size:12px;"></select></td>
+                <td style="padding:4px 6px;"><select id="mec-manutentionHorizontale-benef" style="width:100%;padding:4px;border:1px solid var(--border);border-radius:4px;font-size:12px;"></select></td>
                 <td style="padding:4px 6px;color:#64748b;font-size:11px;font-style:italic;" id="mec-manutentionHorizontale-hint">—</td>
               </tr>
               <tr style="border-bottom:1px solid var(--border);">
@@ -1064,8 +1064,8 @@
                   <option value="sansobjet">Sans objet</option>
                   <option value="adefinir">À définir</option>
                 </select></td>
-                <td style="padding:4px 6px;"><input type="text" id="mec-installationElectrique-mettant" style="width:100%;padding:4px;border:1px solid var(--border);border-radius:4px;font-size:12px;" placeholder="Ex : Lot Gros Œuvre"></td>
-                <td style="padding:4px 6px;"><input type="text" id="mec-installationElectrique-benef" style="width:100%;padding:4px;border:1px solid var(--border);border-radius:4px;font-size:12px;" placeholder="Ex : Tous les lots"></td>
+                <td style="padding:4px 6px;"><select id="mec-installationElectrique-mettant" style="width:100%;padding:4px;border:1px solid var(--border);border-radius:4px;font-size:12px;"></select></td>
+                <td style="padding:4px 6px;"><select id="mec-installationElectrique-benef" style="width:100%;padding:4px;border:1px solid var(--border);border-radius:4px;font-size:12px;"></select></td>
                 <td style="padding:4px 6px;color:#64748b;font-size:11px;font-style:italic;" id="mec-installationElectrique-hint">—</td>
               </tr>
               <tr style="border-bottom:1px solid var(--border);">
@@ -1077,8 +1077,8 @@
                   <option value="sansobjet">Sans objet</option>
                   <option value="adefinir">À définir</option>
                 </select></td>
-                <td style="padding:4px 6px;"><input type="text" id="mec-eclairage-mettant" style="width:100%;padding:4px;border:1px solid var(--border);border-radius:4px;font-size:12px;" placeholder="Ex : Lot Gros Œuvre"></td>
-                <td style="padding:4px 6px;"><input type="text" id="mec-eclairage-benef" style="width:100%;padding:4px;border:1px solid var(--border);border-radius:4px;font-size:12px;" placeholder="Ex : Tous les lots"></td>
+                <td style="padding:4px 6px;"><select id="mec-eclairage-mettant" style="width:100%;padding:4px;border:1px solid var(--border);border-radius:4px;font-size:12px;"></select></td>
+                <td style="padding:4px 6px;"><select id="mec-eclairage-benef" style="width:100%;padding:4px;border:1px solid var(--border);border-radius:4px;font-size:12px;"></select></td>
                 <td style="padding:4px 6px;color:#64748b;font-size:11px;font-style:italic;" id="mec-eclairage-hint">—</td>
               </tr>
               <tr style="border-bottom:1px solid var(--border);">
@@ -1090,8 +1090,8 @@
                   <option value="sansobjet">Sans objet</option>
                   <option value="adefinir">À définir</option>
                 </select></td>
-                <td style="padding:4px 6px;"><input type="text" id="mec-espaceConfine-mettant" style="width:100%;padding:4px;border:1px solid var(--border);border-radius:4px;font-size:12px;" placeholder="Ex : Lot Gros Œuvre"></td>
-                <td style="padding:4px 6px;"><input type="text" id="mec-espaceConfine-benef" style="width:100%;padding:4px;border:1px solid var(--border);border-radius:4px;font-size:12px;" placeholder="Ex : Tous les lots"></td>
+                <td style="padding:4px 6px;"><select id="mec-espaceConfine-mettant" style="width:100%;padding:4px;border:1px solid var(--border);border-radius:4px;font-size:12px;"></select></td>
+                <td style="padding:4px 6px;"><select id="mec-espaceConfine-benef" style="width:100%;padding:4px;border:1px solid var(--border);border-radius:4px;font-size:12px;"></select></td>
                 <td style="padding:4px 6px;color:#64748b;font-size:11px;font-style:italic;" id="mec-espaceConfine-hint">—</td>
               </tr>
               <tr style="border-bottom:1px solid var(--border);">
@@ -1103,8 +1103,8 @@
                   <option value="sansobjet">Sans objet</option>
                   <option value="adefinir">À définir</option>
                 </select></td>
-                <td style="padding:4px 6px;"><input type="text" id="mec-eau-mettant" style="width:100%;padding:4px;border:1px solid var(--border);border-radius:4px;font-size:12px;" placeholder="Ex : Lot Gros Œuvre"></td>
-                <td style="padding:4px 6px;"><input type="text" id="mec-eau-benef" style="width:100%;padding:4px;border:1px solid var(--border);border-radius:4px;font-size:12px;" placeholder="Ex : Tous les lots"></td>
+                <td style="padding:4px 6px;"><select id="mec-eau-mettant" style="width:100%;padding:4px;border:1px solid var(--border);border-radius:4px;font-size:12px;"></select></td>
+                <td style="padding:4px 6px;"><select id="mec-eau-benef" style="width:100%;padding:4px;border:1px solid var(--border);border-radius:4px;font-size:12px;"></select></td>
                 <td style="padding:4px 6px;color:#64748b;font-size:11px;font-style:italic;" id="mec-eau-hint">—</td>
               </tr>
               </tbody>
@@ -9771,14 +9771,61 @@ function collecterMiseEnCommun() {
   });
   return mec;
 }
+// [03/12, demande d'Alain] "Entreprise mettant en oeuvre" / "Entreprise(s)
+// beneficiant" passent de la saisie libre a un menu deroulant construit a
+// partir des lots deja saisis dans l'onglet Intervenants (champs .ent-lot)
+// -- plus facile et sans faute de frappe. "Tous les lots" reste une option
+// fixe pour le cas courant ou toutes les entreprises beneficient du moyen.
+// Si la valeur deja enregistree ne correspond (meme en ignorant
+// accents/casse) a aucun lot actuel, elle est quand meme ajoutee en
+// option : rien n'est jamais perdu ni ecrase silencieusement.
+function _normaliserLibelleLotMEC(s) {
+  return (s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+}
+function _listeLotsAffaireMEC() {
+  var lots = [];
+  document.querySelectorAll('.ent-lot').forEach(function (inp) {
+    var v = (inp.value || '').trim();
+    if (v && lots.indexOf(v) === -1) lots.push(v);
+  });
+  return lots;
+}
+function _remplirSelectLotMEC(sel, valeurActuelle) {
+  if (!sel) return;
+  var lots = _listeLotsAffaireMEC();
+  var valNorm = _normaliserLibelleLotMEC(valeurActuelle);
+  var html = '<option value="">Non renseigné</option>';
+  var dejaPresent = (valNorm === '');
+  lots.forEach(function (lot) {
+    if (_normaliserLibelleLotMEC(lot) === valNorm) dejaPresent = true;
+    html += '<option value="' + icEscAttr(lot) + '">' + icEscAttr(lot) + '</option>';
+  });
+  if (valNorm === _normaliserLibelleLotMEC('Tous les lots')) dejaPresent = true;
+  html += '<option value="Tous les lots">Tous les lots</option>';
+  if (valeurActuelle && !dejaPresent) {
+    html += '<option value="' + icEscAttr(valeurActuelle) + '">' + icEscAttr(valeurActuelle) + ' (saisie existante)</option>';
+  }
+  sel.innerHTML = html;
+  sel.value = valeurActuelle || '';
+}
+// Rafraichit les options des 16 selects mettant/beneficiant sans changer
+// la selection en cours -- a appeler quand la liste des lots peut avoir
+// change (ajout/edition/suppression d'une entreprise).
+function rafraichirListesLotsMiseEnCommun() {
+  MEC_MOYENS.forEach(function (m) {
+    var k = m[0];
+    var elM = document.getElementById('mec-'+k+'-mettant'); if (elM) _remplirSelectLotMEC(elM, elM.value);
+    var elB = document.getElementById('mec-'+k+'-benef'); if (elB) _remplirSelectLotMEC(elB, elB.value);
+  });
+}
 function restaurerMiseEnCommun(mec) {
   mec = mec || {};
   MEC_MOYENS.forEach(function(m){
     var k = m[0];
     var it = mec[k] || {};
     var elS = document.getElementById('mec-'+k+'-statut'); if (elS) elS.value = it.statut || '';
-    var elM = document.getElementById('mec-'+k+'-mettant'); if (elM) elM.value = it.mettant || '';
-    var elB = document.getElementById('mec-'+k+'-benef'); if (elB) elB.value = it.beneficiant || '';
+    var elM = document.getElementById('mec-'+k+'-mettant'); _remplirSelectLotMEC(elM, it.mettant || '');
+    var elB = document.getElementById('mec-'+k+'-benef'); _remplirSelectLotMEC(elB, it.beneficiant || '');
   });
 }
 // [03/12, demande d'Alain] Affiche, en regard de chaque moyen, ce que
@@ -9851,10 +9898,10 @@ function afficherReperesMiseEnCommun(faits) {
       elStatut.style.background = '#fffbe6';
       elStatut.title = "Propose automatiquement d'apres votre validation dans l'assistant de depouillement -- a verifier, puis a enregistrer dans l'onglet Intervenants.";
       if (statutSuggere === 'commun' && mettantSuggere) {
-        elMettant.value = mettantSuggere;
+        _remplirSelectLotMEC(elMettant, mettantSuggere);
         elMettant.style.background = '#fffbe6';
         elMettant.title = elStatut.title;
-        elBenef.value = 'Tous les lots';
+        _remplirSelectLotMEC(elBenef, 'Tous les lots');
         elBenef.style.background = '#fffbe6';
         elBenef.title = elStatut.title;
       }
