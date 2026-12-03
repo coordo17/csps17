@@ -9771,6 +9771,57 @@ function _footerXmlPagination(){
     + '<w:r>' + rpr + '<w:fldChar w:fldCharType="end"/></w:r>'
     + '</w:p></w:ftr>';
 }
+// [03/12, demande d'Alain : "prend modele sur celui de Fred"] pied de page
+// dedie au PGC : reference du chantier a gauche (jamais d'indice invente --
+// seul ce qu'Alain a saisi dans "Ref. du PGC" est repris), pagination a
+// droite -- modele du pied de page de Fred.
+function _footerXmlPGC(refTexte){
+  var rpr = '<w:rPr><w:sz w:val="16"/><w:color w:val="64748b"/></w:rPr>';
+  var texteGauche = refTexte ? '<w:r>' + rpr + '<w:t xml:space="preserve">' + escX(refTexte) + '</w:t></w:r>' : '';
+  return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+    + '<w:ftr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+    + '<w:p><w:pPr><w:tabs><w:tab w:val="right" w:pos="9638"/></w:tabs>' + rpr + '</w:pPr>'
+    + texteGauche
+    + '<w:r>' + rpr + '<w:tab/></w:r>'
+    + '<w:r>' + rpr + '<w:t xml:space="preserve">Page </w:t></w:r>'
+    + '<w:r>' + rpr + '<w:fldChar w:fldCharType="begin"/></w:r>'
+    + '<w:r>' + rpr + '<w:instrText xml:space="preserve"> PAGE </w:instrText></w:r>'
+    + '<w:r>' + rpr + '<w:fldChar w:fldCharType="separate"/></w:r>'
+    + '<w:r>' + rpr + '<w:t>1</w:t></w:r>'
+    + '<w:r>' + rpr + '<w:fldChar w:fldCharType="end"/></w:r>'
+    + '<w:r>' + rpr + '<w:t xml:space="preserve"> / </w:t></w:r>'
+    + '<w:r>' + rpr + '<w:fldChar w:fldCharType="begin"/></w:r>'
+    + '<w:r>' + rpr + '<w:instrText xml:space="preserve"> NUMPAGES </w:instrText></w:r>'
+    + '<w:r>' + rpr + '<w:fldChar w:fldCharType="separate"/></w:r>'
+    + '<w:r>' + rpr + '<w:t>1</w:t></w:r>'
+    + '<w:r>' + rpr + '<w:fldChar w:fldCharType="end"/></w:r>'
+    + '</w:p></w:ftr>';
+}
+// [03/12, demande d'Alain : "prend modele sur celui de Fred"] isole les
+// segments "[... ]" d'un texte (ex. "[NOM DU LOT METTANT A DEFINIR]") pour
+// les colorer en rouge italique -- signale au relecteur qu'un champ reste
+// a completer, meme quand le texte autour est force en noir (forcerNoirPGC).
+function _texteAvecPlaceholderXml(txt, gras, taille, couleurBase){
+  var segments = String(txt||'').split(/(\[[^\]]+\])/g);
+  return segments.map(function(seg){
+    if(!seg) return '';
+    var estPlaceholder = /^\[[^\]]+\]$/.test(seg);
+    var rPr = '<w:rPr>'+(gras?'<w:b/>':'')+(estPlaceholder?'<w:i/><w:color w:val="C00000"/>':(couleurBase?'<w:color w:val="'+couleurBase+'"/>':''))+'<w:sz w:val="'+taille+'"/></w:rPr>';
+    return '<w:r>'+rPr+'<w:t xml:space="preserve">'+escX(seg)+'</w:t></w:r>';
+  }).join('');
+}
+function wEncadre(corpsXml, opts){
+  opts = opts || {};
+  var fond = opts.shade || 'EDF1F7';
+  var totalTbl = opts.largeur || 9638;
+  return '<w:tbl><w:tblPr><w:tblW w:w="'+totalTbl+'" w:type="dxa"/><w:tblBorders>'
+    +'<w:top w:val="single" w:sz="4" w:color="C7D2E0"/><w:left w:val="single" w:sz="4" w:color="C7D2E0"/>'
+    +'<w:bottom w:val="single" w:sz="4" w:color="C7D2E0"/><w:right w:val="single" w:sz="4" w:color="C7D2E0"/>'
+    +'</w:tblBorders></w:tblPr><w:tblGrid><w:gridCol w:w="'+totalTbl+'"/></w:tblGrid>'
+    +'<w:tr><w:tc><w:tcPr><w:tcW w:w="'+totalTbl+'" w:type="dxa"/><w:shd w:val="clear" w:fill="'+fond+'"/>'
+    +'<w:tcMar><w:top w:w="120" w:type="dxa"/><w:bottom w:w="120" w:type="dxa"/><w:left w:w="160" w:type="dxa"/><w:right w:w="160" w:type="dxa"/></w:tcMar></w:tcPr>'
+    +corpsXml+'</w:tc></w:tr></w:tbl>'+wP(' ',{sz:8});
+}
 function wTblRow(cells){
   var forcerTbl = window._forcerNoirPGC;
   return '<w:tr>'+cells.map(function(c){
@@ -9787,7 +9838,7 @@ function wTblRow(cells){
       }).join('');
       return '<w:tc><w:tcPr><w:tcW w:w="'+(c.w||2000)+'" w:type="dxa"/>'+(c.shade?'<w:shd w:val="clear" w:fill="'+c.shade+'"/>':'')+'</w:tcPr>'+texteEnteteXml+parasXml+sousP+(c.xml||'')+'</w:tc>';
     }
-    var texteXml = (c.text || !c.xml) ? '<w:p><w:pPr><w:spacing w:after="20"/></w:pPr><w:r><w:rPr>'+(c.b?'<w:b/>':'')+(couleurC?'<w:color w:val="'+couleurC+'"/>':'')+'<w:sz w:val="'+tailleC+'"/></w:rPr><w:t xml:space="preserve">'+escX(c.text||'')+'</w:t></w:r></w:p>' : '';
+    var texteXml = (c.text || !c.xml) ? '<w:p><w:pPr><w:spacing w:after="20"/></w:pPr>'+_texteAvecPlaceholderXml(c.text||'', c.b, tailleC, couleurC)+'</w:p>' : '';
     return '<w:tc><w:tcPr><w:tcW w:w="'+(c.w||2000)+'" w:type="dxa"/>'+(c.shade?'<w:shd w:val="clear" w:fill="'+c.shade+'"/>':'')+'</w:tcPr>'
       +texteXml+sousP+(c.xml||'')+'</w:tc>';
   }).join('')+'</w:tr>';
@@ -10548,8 +10599,8 @@ function corpsNotePreliminaireNatif(){
   b += wP('Pour les opérations de catégorie 3 comportant des travaux à risques particuliers, le coordonnateur SPS en rédige une version simplifiée (articles R.4532-52 et R.4532-54 du Code du travail), qui ne traite alors que des interférences pouvant être liées aux travaux dangereux prévus dans l\'opération.',{sz:20,spacing:100,color:'475569'});
 
   b += wH2('Règles communes');
-  b += wP('Ce document a été établi à la demande du Maître d\'Ouvrage par le Coordonnateur Sécurité et Protection de la Santé pour répondre aux exigences de la Loi n°93-1418 du 31 décembre 1993 et son décret d\'application n°94-1159.',{sz:20,spacing:60,color:'475569'});
-  b += wP('Il est fondé sur les principes généraux de prévention :',{sz:20,spacing:40,color:'475569'});
+  var encadreRegles = wP('Ce document a été établi à la demande du Maître d\'Ouvrage par le Coordonnateur Sécurité et Protection de la Santé pour répondre aux exigences de la Loi n°93-1418 du 31 décembre 1993 et son décret d\'application n°94-1159.',{sz:20,spacing:60,color:'475569'});
+  encadreRegles += wP('Il est fondé sur les principes généraux de prévention :',{sz:20,spacing:40,color:'475569'});
   [
     'a) Éviter les risques',
     'b) Évaluer les risques qui ne peuvent pas être évités',
@@ -10560,8 +10611,11 @@ function corpsNotePreliminaireNatif(){
     'g) Planifier la prévention en y intégrant, dans un ensemble cohérent, la technique, l\'organisation du travail, les conditions de travail, les relations sociales et l\'influence des facteurs ambiants, notamment les risques liés au harcèlement moral et au harcèlement sexuel, tels qu\'ils sont définis aux articles L. 1152-1 et L. 1153-1, ainsi que ceux liés aux agissements sexistes définis à l\'article L. 1142-2-1',
     'h) Prendre des mesures de protection collective en leur donnant la priorité sur les mesures de protection individuelle',
     'i) Donner les instructions appropriées aux travailleurs'
-  ].forEach(function(x){ b += wLi(x); });
-  b += wP('Les principes a, b, c, e, f, g et h sont applicables au maître d\'ouvrage, au maître d\'œuvre et au coordonnateur SPS ; les principes a, b, c, d, e, f, g, h et i sont applicables aux entrepreneurs ; les principes a, b, c, e et f sont applicables aux travailleurs indépendants.',{sz:20,spacing:100,color:'475569'});
+  ].forEach(function(x){ encadreRegles += wLi(x); });
+  encadreRegles += wP('Les principes a, b, c, e, f, g et h sont applicables au maître d\'ouvrage, au maître d\'œuvre et au coordonnateur SPS ; les principes a, b, c, d, e, f, g, h et i sont applicables aux entrepreneurs ; les principes a, b, c, e et f sont applicables aux travailleurs indépendants.',{sz:20,spacing:100,color:'475569'});
+  // [03/12, demande d'Alain : "prend modele sur celui de Fred"] rappel
+  // reglementaire mis en encadre gris-bleu plutot qu'en texte courant.
+  b += wEncadre(encadreRegles);
   b += wSep();
   return b;
 }
@@ -10964,6 +11018,10 @@ function genererPGCNatif(ref){
   window._pgcSansRefsLegales = true;
   try {
     var c = data.chantier || {};
+    // [03/12, demande d'Alain : "prend modele sur celui de Fred"] reference
+    // affichee en pied de page -- nom du chantier, + la ref/indice saisie
+    // par Alain (chantier-refpgc) si renseignee. Jamais d'indice invente.
+    var refPiedDePage = 'P.G.C.S.P.S.' + (c.nom ? ' — ' + c.nom : '') + (c.refPgc ? ' — ' + c.refPgc : '');
     var today = new Date().toLocaleDateString('fr-FR');
     var body = '';
     body += wP('PLAN GÉNÉRAL DE COORDINATION',{b:true,sz:36,align:'center',spacing:80,title:true});
@@ -11285,7 +11343,7 @@ function genererPGCNatif(ref){
       {name:'word/document.xml',bytes:enc.encode(doc)},
       {name:'word/styles.xml',bytes:enc.encode(stylesXml)},
       {name:'word/settings.xml',bytes:enc.encode(settingsXml)},
-      {name:'word/footer1.xml',bytes:enc.encode(_footerXmlPagination())},
+      {name:'word/footer1.xml',bytes:enc.encode(_footerXmlPGC(refPiedDePage))},
       {name:'word/_rels/document.xml.rels',bytes:enc.encode(relsDoc)}
     ]);
     var out = new Blob([zip], {type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'});
