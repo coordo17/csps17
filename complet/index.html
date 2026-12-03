@@ -10396,7 +10396,11 @@ function corpsSection3PGCNatif(data, faits) {
   b = _blocCategorieRisqueNatif(b, 'a', 'Voies et zones de déplacement ou de circulation horizontales et verticales (R.4532-44-3°-a)', [
     'Circulations sur le site occupé : utilisation des voies de circulation définies par le chef d\'établissement selon son plan d\'organisation et le phasage du chantier. Vitesse des véhicules et engins adaptée en permanence aux caractéristiques des voies (largeur, pente, visibilité), à la présence de piétons et aux conditions du moment.',
     'Accès aux postes de travail en hauteur : mise en œuvre de passerelles entre les éléments de construction si nécessaire. Échafaudages de pied : l\'entreprise utilisatrice doit pouvoir justifier du bon montage par PV de conformité ou auto-contrôle ; en cas de prêt d\'échafaudage entre entreprises, une convention est signée entre les parties, avec réception de l\'échafaudage et étude d\'adéquation si l\'échafaudage est commun à plusieurs corps d\'état. Les échelles, escabeaux et marchepieds ne sont pas des postes de travail (R.4323-63) : leur usage reste toléré à titre exceptionnel, en l\'absence d\'alternative collective (échafaudage, PEMP, pas-de-loup, passerelle…), pour des travaux courts et non répétitifs à risque faible.',
-    'Pour l\'accès en toiture, les accès directs par un édicule (escalier ou ascenseur) sont à privilégier. Les échelles fixes ne sont tolérées que pour des interventions exceptionnelles ne nécessitant pas de port de charges importantes (R.4323-67 et R.4323-88).'
+    'Pour l\'accès en toiture, les accès directs par un édicule (escalier ou ascenseur) sont à privilégier. Les échelles fixes ne sont tolérées que pour des interventions exceptionnelles ne nécessitant pas de port de charges importantes (R.4323-67 et R.4323-88).',
+    'Circulation des engins et véhicules : vitesse limitée sur l\'emprise du chantier (généralement 10 km/h, sauf disposition plus restrictive du plan de circulation) ; la bande carrossable est maintenue praticable en permanence pour la circulation des engins, des grues mobiles et des véhicules de secours.',
+    'Les pistes de chantier sont délimitées par un dispositif fixe ou par un marquage au sol. Les cheminements piétons (de la zone de stationnement vers la base vie, puis vers les postes de travail et les zones de stockage) sont matérialisés au sol (marquage, rubalise, tapis, etc.), avec une bande stérile et plane d\'une largeur minimale de 2 mètres en pourtour du bâtiment lorsque la configuration du chantier le permet.',
+    'L\'ouverture directe d\'un module de la base vie sur une piste de chantier est interdite ; à défaut d\'implantation évitant cette configuration, des barrières sont installées pour empêcher tout débouché direct sur la piste, et un affichage signale le danger sur la porte concernée.',
+    'Lorsque des produits dangereux doivent être évacués, une voie de circulation spécifique et un mode opératoire dédié sont définis avec le coordonnateur SPS, le maître d\'œuvre et l\'entreprise concernée.'
   ], _catMettant('a'), _catBenef('a'));
 
   // b) Manutention et levage
@@ -10412,7 +10416,9 @@ function corpsSection3PGCNatif(data, faits) {
     phraseInterferenceLevageB,
     'Le conducteur d\'engin de levage doit être formé et son autorisation de conduite transmise au coordonnateur SPS. Chaque entreprise transmet au coordonnateur SPS le rapport de Vérification Générale Périodique (VGP) en cours de validité au regard de la périodicité réglementaire applicable à l\'équipement, pour chaque engin de levage utilisé sur le chantier.',
     'Aucune activité ne se déroule sous une charge en élévation, dans une zone d\'évolution physiquement délimitée (barriérage ou moyen équivalent) ; le transport de charge en survol est interdit hors de l\'emprise du chantier. Pour la manutention manuelle, utilisation de moyens aidants (transpalette…), vérification du chargement, formation des salariés et limitation du poids des colis et matériaux.',
-    phraseGrueB
+    phraseGrueB,
+    'Les conducteurs de chariots élévateurs ou télescopiques sont titulaires d\'une autorisation de conduite (CACES ou équivalent) en cours de validité, avec vérifications périodiques à jour ; la circulation de ces engins se fait hors des cheminements piétons.',
+    'Lorsqu\'une recette à matériaux est nécessaire en étage, sa mise en place, son entretien et son repli sont assurés par l\'entreprise désignée à cet effet, avec garde-corps et barrière d\'écluse.'
   ], _catMettant('b'), _catBenef('b'));
   b += _tableauMiseEnCommunNatif(mec, faits);
   b += _tableauMesuresCoordinationNatif(faits.cbtInterfaces);
