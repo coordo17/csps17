@@ -1208,6 +1208,7 @@
           <button type="button" class="btn btn-outline btn-sm" style="margin-left:4px;" onclick="ouvrirFaitsContraintes()">Réseaux / contraintes du site</button>
           <button type="button" class="btn btn-outline btn-sm" style="margin-left:4px;" onclick="ouvrirMesuresCoordination()">Mesures de coordination (travaux spécifiques)</button>
           <button type="button" class="btn btn-outline btn-sm" style="margin-left:4px;" onclick="ouvrirRisquesParLot()">Risques et mesures par lot (CBT)</button>
+          <button type="button" class="btn btn-outline btn-sm" style="margin-left:4px;" onclick="reanalyserCBTDeposes()" title="A relancer apres l'ajout de nouveaux themes de detection (ex. 03/12) : relit chaque CBT deja depose avec la liste actuelle, sans jamais dupliquer ni ecraser ce qui est deja valide.">&#128260; Réanalyser les CBT déposés</button>
           <button type="button" class="btn btn-outline btn-sm" style="margin-left:4px;" onclick="ouvrirFaitsPlanning()">Planning / co-activités</button>
           <button type="button" class="btn btn-outline btn-sm" style="margin-left:4px;" onclick="ouvrirPeriodesPlanning()">Phasage par période</button>
           <button type="button" class="btn btn-outline btn-sm" style="margin-left:4px;" onclick="ouvrirFaitsCR()">CR de réunion</button>
@@ -5134,6 +5135,80 @@ function extraireFaitsCBTParLot(texte) {
     if (extrait) res.push({ theme: t.theme, texte: extrait });
   });
   return res;
+}
+// [03/12, decouvert en verifiant pourquoi seuls 2 lots sur 14 avaient des
+// constats CBT sur Chalonnes malgre les 16 themes connus] Les constats
+// (faits.cbtPoints/cbtInterfaces) ne sont extraits qu'UNE SEULE FOIS, au
+// depot du CBT, avec la liste de themes (CBT_THEMES_LOT/
+// CBT_THEMES_INTERFACE) telle qu'elle existait ce jour-la --
+// extraireEtStockerPointsCBTParLot() n'est jamais rappelee ensuite. Quand
+// de nouveaux themes sont ajoutes plus tard (ex. les 8 themes du 03/12),
+// les CBT deja deposes avant ne sont donc jamais relus avec ces nouveaux
+// themes. Verifie sur les vrais CBT Gros Oeuvre ("coffret de prises") et
+// Plomberie ("inspection commune avec le SPS") de Chalonnes : le texte
+// contient bien un theme aujourd'hui connu, jamais extrait a l'epoque du
+// depot. Ce bouton relit chaque CBT deja depose (fichier recupere via
+// fichierPath/fichierData, meme mecanisme qu'extraireTextesTousDocuments)
+// avec la liste de themes ACTUELLE et complete cbtPoints/cbtInterfaces --
+// jamais en double (meme garde-fou .some(texte identique) que la fonction
+// de depot), jamais en ecrasant une inclusion/mesure deja validee par
+// Alain (on n'ajoute que les points absents, on ne touche jamais un point
+// deja present).
+async function reanalyserCBTDeposes() {
+  var affaire = currentAffaireObj();
+  if (!affaire) { showToast('Ouvrez une affaire avant de relancer cette analyse', 'error'); return; }
+  var entrees = (affaire.rjc || []).filter(function (e) { return e.docRef === 'CBT' && (e.fichierPath || e.fichierData); });
+  if (!entrees.length) { showToast('Aucun CBT déposé avec fichier attaché sur cette affaire.', 'error'); return; }
+  var f = affaireFaits(affaire);
+  if (!f.cbtPoints) f.cbtPoints = {};
+  if (!f.cbtInterfaces) f.cbtInterfaces = [];
+  var nNouveauxPoints = 0, nNouvellesInterfaces = 0, nLus = 0, erreurs = [];
+  showToast('Relecture de ' + entrees.length + ' CBT en cours...', 'success');
+  for (var i = 0; i < entrees.length; i++) {
+    var e = entrees[i];
+    var nomFichier = e.fichierNom || e.ref || ('CBT-' + (i + 1));
+    try {
+      var blob;
+      if (e.fichierPath) {
+        var r = await fetch('/api/rjc-file?path=' + encodeURIComponent(e.fichierPath));
+        if (!r.ok) throw new Error('fichier introuvable');
+        blob = await r.blob();
+      } else {
+        blob = dataUrlVersBlob(e.fichierData);
+      }
+      var file = new File([blob], nomFichier, { type: e.fichierType || blob.type || '' });
+      var texte = await extraireTexteFichier(file);
+      if (!texte || texte.replace(/\s/g, '').length < 30) continue;
+      nLus++;
+      extraireFaitsInterfacesCBT(texte).forEach(function (p) {
+        if (f.cbtInterfaces.some(function (x) { return x.texte === p.texte; })) return;
+        f.cbtInterfaces.push({ theme: p.theme, texte: p.texte, source: nomFichier, inclus: false, mesure: '' });
+        nNouvellesInterfaces++;
+      });
+      var metiers = icMetiersDuLot(nomFichier);
+      if (!metiers.length) continue;
+      var points = extraireFaitsCBTParLot(texte);
+      metiers.forEach(function (k) {
+        if (!f.cbtPoints[k]) f.cbtPoints[k] = [];
+        points.forEach(function (p) {
+          if (f.cbtPoints[k].some(function (x) { return x.texte === p.texte; })) return;
+          f.cbtPoints[k].push({ theme: p.theme, texte: p.texte, source: nomFichier });
+          nNouveauxPoints++;
+        });
+      });
+    } catch (err) {
+      erreurs.push(nomFichier);
+    }
+  }
+  persistAffaires();
+  var msg = nLus + ' CBT relu(s) avec la liste de thèmes actuelle';
+  if (nNouveauxPoints || nNouvellesInterfaces) {
+    msg += ' — ' + nNouveauxPoints + ' nouveau(x) point(s) par lot et ' + nNouvellesInterfaces + ' nouvelle(s) interface(s) ajouté(s) (à valider dans « Risques et mesures par lot »)';
+  } else {
+    msg += ' — rien de nouveau à ajouter';
+  }
+  if (erreurs.length) msg += '. Non relisible(s) : ' + erreurs.join(', ');
+  showToast(msg, 'success');
 }
 // [Portage PGC, pt.6 liste du 26/11, confirme par Alain : "je ne remplis
 // rien, tout est fait automatiquement par harmo" + rappel "harmo ne se sert
