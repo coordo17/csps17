@@ -10449,6 +10449,24 @@ function _tableauMesuresCoordinationNatif(cbtInterfaces) {
 // automatiquement (affaire.faits.cbtPoints, deterministe, aucune IA) et
 // valides/completes par Alain via ouvrirRisquesParLot() -- jamais un
 // constat brut jamais relu, jamais une mesure devinee a sa place.
+// 03/12 (demande d'Alain : "les devis ne sont pas encore signes, donc pas
+// d'entreprises -- c'est les lots qui doivent primer") : le nom de lot
+// reel n'est plus resolu seulement via les entreprises de l'onglet
+// Intervenants (vide tant que le chantier est au stade etudes), mais
+// aussi, a defaut, via les CBT deja deposes (meme heuristique que
+// _extraireLotDepuisNomDocument/_listeLotsAffaireMEC, deja utilisee pour
+// les menus mettant/beneficiant) -- un chantier sans aucune entreprise
+// signee peut donc deja afficher les vrais noms de lot issus des CBT.
+function _lotsCBTConnusParMetier(metier) {
+  var affaire = (typeof currentAffaireObj === 'function') ? currentAffaireObj() : null;
+  var rjc = (affaire && affaire.rjc) || [];
+  var lots = [];
+  rjc.filter(function (e) { return e && e.docRef === 'CBT'; }).forEach(function (e) {
+    var lot = _extraireLotDepuisNomDocument(e.fichierNom || e.ref || '');
+    if (lot && lots.indexOf(lot) === -1 && icMetiersDuLot(lot).indexOf(metier) !== -1) lots.push(lot);
+  });
+  return lots;
+}
 function _tableauRisquesParLotNatif(data, faits) {
   var cbtPoints = (faits || {}).cbtPoints || {};
   var entreprises = (data.entreprises || []).filter(function(e){ return e && e.lot; });
@@ -10458,6 +10476,7 @@ function _tableauRisquesParLotNatif(data, faits) {
     if (!points.length) return;
     var lotsDuMetier = entreprises.filter(function(e){ return icMetiersDuLot(e.lot).indexOf(metier) !== -1; }).map(function(e){ return e.lot; });
     var nomsLots = lotsDuMetier.filter(function(v,i,a){ return a.indexOf(v) === i; });
+    if (!nomsLots.length) nomsLots = _lotsCBTConnusParMetier(metier);
     var titreLot = nomsLots.length ? nomsLots.join(' / ') : metier.replace(/_/g, ' ');
     var rows = points.map(function(it){ return [it.texte, it.mesure]; });
     blocs += wP(titreLot, {b:true, sz:19, spacing:40});
