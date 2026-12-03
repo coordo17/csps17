@@ -4407,11 +4407,47 @@ function enregistrerFaitsPlomb(affaire, fichierNom, entryId) {
 // bouton "Reseaux / contraintes du site". Ecrit dans affaire.faits.reseaux
 // et affaire.faits.contraintes.
 // ============================================================================
+// 03/12 (suite de l'audit "liste des corrections pour un PGC identique a
+// celui de Fred", point B4 : reseaux/DICT reste generique faute de
+// donnee saisie) : si le champ observation n'a encore jamais ete
+// redige, propose une suggestion construite a partir de ce qui a deja
+// ete repere dans les CBT deposes (theme CBT_THEMES_LOT "Reseaux
+// enterres / DT-DICT", plus les interfaces VRD/Electricite et circuit
+// de terre deja presentes dans CBT_THEMES_INTERFACE) -- jamais
+// enregistree tant qu'Alain n'a pas valide/complete puis clique sur
+// Enregistrer, meme principe que icSuggererMesureCoactivitePeriode.
+function _suggererObservationReseaux(faits) {
+  var vus = {}, morceaux = [];
+  function ajouter(texte) {
+    if (!texte) return;
+    var cle = texte.trim();
+    if (!cle || vus[cle]) return;
+    vus[cle] = true;
+    morceaux.push(cle);
+  }
+  var cbtPoints = faits.cbtPoints || {};
+  Object.keys(cbtPoints).forEach(function (metier) {
+    (cbtPoints[metier] || []).forEach(function (p) {
+      if (p && p.theme === 'Réseaux enterrés / DT-DICT') ajouter(p.texte);
+    });
+  });
+  var themesInterface = ["Interface VRD / Électricité — mâts d'éclairage, câblage enterré", 'Circuit de terre / mise à la terre en fond de fouille'];
+  (faits.cbtInterfaces || []).forEach(function (p) {
+    if (p && themesInterface.indexOf(p.theme) !== -1) ajouter(p.texte);
+  });
+  return morceaux.join(' ');
+}
 function ouvrirFaitsContraintes(fichierNom) {
   var affaire = currentAffaireObj();
   if (!affaire) { showToast('Ouvrez une affaire avant de saisir ces faits', 'error'); return; }
   var f = affaireFaits(affaire);
   var r = f.reseaux, c = f.contraintes;
+  var obsAffichee = r.observation || '';
+  var obsSuggeree = false;
+  if (!obsAffichee) {
+    obsAffichee = _suggererObservationReseaux(f);
+    obsSuggeree = !!obsAffichee;
+  }
   var html = '<p style="margin-bottom:10px;font-size:13px;color:var(--text-light);">'
     + (fichierNom ? 'Document depose : <strong>' + icEscAttr(fichierNom) + '</strong>. ' : '')
     + 'Alimente le PGC et la grille de la fiche IC (§5/§8). Laissez vide si non concerne.</p>'
@@ -4420,7 +4456,7 @@ function ouvrirFaitsContraintes(fichierNom) {
     + '<div class="field" style="margin-bottom:8px;"><label style="display:flex;align-items:center;gap:8px;text-transform:none;font-size:14px;"><input type="checkbox" id="faits-rz-dicte"' + (r.dict_envoyee ? ' checked' : '') + '> DICT envoyee</label></div>'
     + '<div class="field" style="margin-bottom:8px;"><label style="display:flex;align-items:center;gap:8px;text-transform:none;font-size:14px;"><input type="checkbox" id="faits-rz-dictr"' + (r.dict_recue ? ' checked' : '') + '> Recepisses DICT recus (tous reseaux)</label></div>'
     + '<div class="form-row"><div class="field"><label>Date</label><input type="text" id="faits-rz-date" value="' + icEscAttr(r.date) + '" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:6px;" placeholder="JJ/MM/AAAA"></div>'
-    + '<div class="field"><label>Observations (reseaux concernes)</label><input type="text" id="faits-rz-obs" value="' + icEscAttr(r.observation) + '" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:6px;" placeholder="Ex: eau, gaz, elec BT"></div></div>'
+    + '<div class="field"><label>Observations (reseaux concernes)</label><input type="text" id="faits-rz-obs" value="' + icEscAttr(obsAffichee) + '" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:6px;' + (obsSuggeree ? 'background:#fffbe6;' : '') + '" title="' + (obsSuggeree ? icEscAttr('Propose automatiquement d\'apres les CBT deposes -- a verifier, puis a enregistrer.') : '') + '" placeholder="Ex: eau, gaz, elec BT"></div></div>'
     + '<div style="font-weight:700;color:var(--blue-dark);margin:14px 0 6px;">Contraintes du site</div>'
     + '<textarea id="faits-ctr-synthese" rows="3" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:6px;font-family:inherit;" placeholder="Servitudes, voisinage, acces, exploitation, reseaux aeriens...">' + icEscAttr(c.synthese) + '</textarea>'
     + '<div class="field" style="margin-top:10px;"><label>Arrete de voirie (reference ou nom du document, si obtenu)</label>'
