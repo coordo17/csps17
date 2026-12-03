@@ -1587,6 +1587,55 @@ function _metiersPeriodePlanning(label) {
   });
   return metiers;
 }
+// [03/12, suite -- demande d'Alain : "comment determiner les dates suivant
+// une logique de chantier pour ces 3 postes restant ?"] A defaut de toute
+// correspondance litterale dans le planning (metier absent du texte des
+// taches -- ex. electricite/climatisation noyees dans un intitule generique
+// "second oeuvre", ou clotures jamais mentionnees), on propose une
+// ESTIMATION fondee sur la logique habituelle d'enchainement des corps
+// d'etat plutot que de laisser le champ vide sans aucune indication :
+//  - electricite et plomberie_cvc (gaines/cablages a poser avant la
+//    fermeture des cloisons/faux plafonds) : periode du bloc "second
+//    oeuvre" generique du planning (tout metier dont _metiersPeriodePlanning
+//    contient 'second_oeuvre'), bornes reprises telles quelles.
+//  - cloture_portail (clotures) : generalement en toute fin de chantier --
+//    2 semaines avant la derniere date connue du planning, jusqu'a cette
+//    derniere date.
+// Toujours en rouge avec une mention explicite "estimation par logique de
+// chantier, a corriger" -- ce n'est jamais une correspondance du planning
+// ni une donnee du dossier, juste une proposition a valider/corriger par
+// Alain, jamais enregistree telle quelle (meme gouvernance que partout
+// ailleurs dans l'appli, juste une couleur differente pour bien distinguer
+// une estimation d'une correspondance reelle trouvee dans le planning).
+var IC_METIER_ESTIMATION_SECOURS = {
+  'électricité': 'bucket_second_oeuvre',
+  'plomberie_cvc': 'bucket_second_oeuvre',
+  'cloture_portail': 'fin_chantier'
+};
+function _estimerPeriodeParLogiqueChantier(metiersLot, periodesPlanning) {
+  var mode = null;
+  metiersLot.forEach(function (m) { if (!mode && IC_METIER_ESTIMATION_SECOURS[m]) mode = IC_METIER_ESTIMATION_SECOURS[m]; });
+  if (!mode || !periodesPlanning.length) return null;
+  if (mode === 'bucket_second_oeuvre') {
+    var bloc = periodesPlanning.filter(function (p) { return _metiersPeriodePlanning(p.label).indexOf('second_oeuvre') !== -1; });
+    if (!bloc.length) return null;
+    var debut = null, fin = null;
+    bloc.forEach(function (p) {
+      if (!debut || new Date(p.debut) < new Date(debut)) debut = p.debut;
+      if (!fin || new Date(p.fin) > new Date(fin)) fin = p.fin;
+    });
+    return { debut: debut, fin: fin, note: 'Estimation par logique de chantier (à corriger) : période du second œuvre général repérée dans le planning -- ce métier intervient habituellement avant la fermeture des cloisons/faux plafonds, aucune ligne ne le nomme explicitement.' };
+  }
+  if (mode === 'fin_chantier') {
+    var finChantier = null;
+    periodesPlanning.forEach(function (p) { if (!finChantier || new Date(p.fin) > new Date(finChantier)) finChantier = p.fin; });
+    if (!finChantier) return null;
+    var debutEstime = new Date(finChantier);
+    debutEstime.setDate(debutEstime.getDate() - 14);
+    return { debut: debutEstime.toISOString(), fin: finChantier, note: 'Estimation par logique de chantier (à corriger) : généralement posée en fin de chantier -- 2 semaines avant la dernière date connue du planning, aucune ligne ne nomme ce lot.' };
+  }
+  return null;
+}
 function proposerLotsDepuisCBT() {
   var presents = [];
   document.querySelectorAll('.ent-lot').forEach(function (inp) {
@@ -1604,6 +1653,7 @@ function proposerLotsDepuisCBT() {
   var affaireCourante = (typeof currentAffaireObj === 'function') ? currentAffaireObj() : null;
   var periodesPlanning = affaireCourante ? planningFaitsActifs(affaireCourante).lots : [];
   var sansDate = [];
+  var estimees = [];
   nouveaux.forEach(function (lot) {
     addEntreprise('principale');
     var cards = document.querySelectorAll('#entreprise-list .entreprise-card');
@@ -1612,6 +1662,8 @@ function proposerLotsDepuisCBT() {
     if (lotEl) lotEl.value = lot;
     var metiersLot = icMetiersDuLot(lot);
     var dateTrouvee = false;
+    var dateEl = carte.querySelector('.ent-dateInterv');
+    var dureeEl = carte.querySelector('.ent-duree');
     if (metiersLot.length && periodesPlanning.length) {
       var correspondances = periodesPlanning.filter(function (p) {
         var metiersPeriode = _metiersPeriodePlanning(p.label);
@@ -1623,8 +1675,6 @@ function proposerLotsDepuisCBT() {
           if (!debut || new Date(p.debut) < new Date(debut)) debut = p.debut;
           if (!fin || new Date(p.fin) > new Date(fin)) fin = p.fin;
         });
-        var dateEl = carte.querySelector('.ent-dateInterv');
-        var dureeEl = carte.querySelector('.ent-duree');
         if (dateEl && debut) { dateEl.value = debut.slice(0, 10); dateTrouvee = true; }
         if (dureeEl && debut && fin) {
           var jours = Math.max(1, Math.round((new Date(fin) - new Date(debut)) / 86400000));
@@ -1632,11 +1682,22 @@ function proposerLotsDepuisCBT() {
         }
       }
     }
-    if (!dateTrouvee) sansDate.push(lot);
+    if (!dateTrouvee) {
+      var estimation = _estimerPeriodeParLogiqueChantier(metiersLot, periodesPlanning);
+      if (estimation) {
+        var joursEst = Math.max(1, Math.round((new Date(estimation.fin) - new Date(estimation.debut)) / 86400000));
+        if (dateEl) { dateEl.value = estimation.debut.slice(0, 10); dateEl.style.background = '#fee2e2'; dateEl.title = estimation.note; }
+        if (dureeEl) { dureeEl.value = joursEst + ' jours (estimation)'; dureeEl.style.background = '#fee2e2'; dureeEl.title = estimation.note; }
+        estimees.push(lot);
+      } else {
+        sansDate.push(lot);
+      }
+    }
   });
   if (typeof rafraichirListesLotsMiseEnCommun === 'function') rafraichirListesLotsMiseEnCommun();
   var msg = nouveaux.length + ' lot(s) CBT ajouté(s) dans Intervenants (raison sociale à compléter quand l\'entreprise sera désignée)';
-  if (sansDate.length) msg += '. Sans date trouvée dans le planning, à saisir à la main : ' + sansDate.join(', ');
+  if (estimees.length) msg += '. Date/durée estimée en rouge (logique de chantier, à corriger) pour : ' + estimees.join(', ');
+  if (sansDate.length) msg += '. Sans aucune date, à saisir à la main : ' + sansDate.join(', ');
   msg += ' — pensez à Enregistrer l\'affaire';
   showToast(msg, 'success');
 }
