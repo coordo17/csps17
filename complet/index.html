@@ -10782,27 +10782,52 @@ function corpsAnnexeTerrassementNatif(){
   var b = '';
   b += wH('Annexe 2 — Travaux de terrassement à ciel ouvert');
   b += wP('Articles R.4534-22 à R.4534-39 du Code du travail — vérifiés Légifrance. Le détail technique de mise en œuvre est développé dans le PPSPS de l\'entreprise de terrassement.',{b:true,sz:18,spacing:60,color:'64748b'});
+  // [03/12, demande d'Alain : "2, oui" -- modele verifie sur la page 6 du
+  // PGC de Fred (categorie F. Terrassements et VRD) : risque concret ->
+  // mesure, sans aucun numero d'article visible dans le tableau. Les
+  // references legales (en commentaire ci-dessous) restent la base de
+  // verification Legifrance de chaque ligne, mais ne sont plus affichees
+  // telles quelles dans le document -- seule la phrase d'intro ci-dessus
+  // porte encore la base legale globale (comme les annexes Sanitaires/PPSPS).
   var lignes = [
-    ['R.4534-22','Repérage préalable : terres rapportées, réseaux enterrés, risques de pollution du sous-sol','Interrogation du service voirie/propriétaire avant travaux — à charge de l\'entreprise'],
-    ['R.4534-23','Enlever ou stabiliser tout ce qui pourrait s\'effondrer à proximité des fouilles','À charge de l\'entreprise, avant ouverture de la fouille'],
-    ['R.4534-24','Tranchées > 1,30 m de profondeur, de largeur ≤ 2/3 de la profondeur, à parois verticales : blindage, étrésillonnement ou étaiement ; autres fouilles : parois aménagées selon la nature et l\'état des terres ; protections avant toute descente, maintenues par temps de gel','À charge de l\'entreprise de terrassement, formalisée dans son PPSPS'],
-    ['R.4534-25','Prise en compte des surcharges (dépôts, circulation) dans le calcul du blindage','Mesure fixée par la loi — développée en PPSPS'],
-    ['R.4534-26','Reprise en sous-œuvre par petites portions, blindage progressif','Mesure fixée par la loi — développée en PPSPS'],
-    ['R.4534-27','Purge des crêtes et parois de tout élément instable','À charge de l\'entreprise, en continu pendant les travaux'],
-    ['R.4534-28','Étaiement/consolidation des surplombs non abattables','Mesure fixée par la loi — développée en PPSPS'],
-    ['R.4534-29','Mise en place du blindage au fur et à mesure de l\'avancement','Mesure fixée par la loi — développée en PPSPS'],
-    ['R.4534-30','Hauteur du blindage ≥ profondeur de la fouille, calage après descente','Mesure fixée par la loi — développée en PPSPS'],
-    ['R.4534-31','Plinthes ou blindage débordant ≥15 cm pour empêcher les chutes d\'objets','Mesure fixée par la loi — développée en PPSPS'],
-    ['R.4534-32','Berme de dépôt ≥40 cm le long des tranchées >1,30 m, tenue dégagée','Mesure fixée par la loi — développée en PPSPS'],
-    ['R.4534-33','Gestion des eaux d\'infiltration (drainage, pompage)','À charge de l\'entreprise selon conditions du chantier'],
-    ['R.4534-34','Examen du talus après pluie/gel, consolidation si besoin, traçabilité au registre','À charge de l\'entreprise — traçabilité au registre de sécurité'],
-    ['R.4534-35','Moyens d\'évacuation rapide prévus dans les fouilles','À charge de l\'entreprise, avant occupation de la fouille'],
-    ['R.4534-36','Passage sécurisé pour franchir une tranchée >40 cm','À charge de l\'entreprise'],
-    ['R.4534-37','Retrait du blindage/étai uniquement après mesures anti-éboulement','Mesure fixée par la loi — développée en PPSPS'],
-    ['R.4534-38','Abattage en sous-cave uniquement par engins mécaniques, zone interdite pendant l\'opération','À charge de l\'entreprise'],
-    ['R.4534-39','Découverte d\'engin explosif : arrêt immédiat, alerte des autorités','Consigne générale du chantier — cf. section urgences du PGC']
+    // R.4534-22
+    ['Présence possible de terres rapportées, de réseaux enterrés ou de sols pollués, non repérés avant les travaux','Interrogation du service voirie/propriétaire avant travaux — à charge de l\'entreprise'],
+    // R.4534-23
+    ['Éboulement d\'éléments instables à proximité d\'une fouille','Enlèvement ou stabilisation de tout ce qui pourrait s\'effondrer, avant ouverture de la fouille — à charge de l\'entreprise'],
+    // R.4534-24
+    ['Éboulement des parois d\'une tranchée ou d\'une fouille profonde','Tranchées > 1,30 m de profondeur (largeur ≤ 2/3 de la profondeur, parois verticales) : blindage, étrésillonnement ou étaiement ; autres fouilles : parois aménagées selon la nature et l\'état des terres ; protections avant toute descente, maintenues par temps de gel — formalisé dans le PPSPS de l\'entreprise de terrassement'],
+    // R.4534-25
+    ['Surcharges de surface (dépôts, circulation) aggravant le risque d\'effondrement','Prise en compte des surcharges dans le calcul du blindage — développée en PPSPS'],
+    // R.4534-26
+    ['Instabilité lors d\'une reprise en sous-œuvre','Reprise par petites portions, blindage progressif — développée en PPSPS'],
+    // R.4534-27
+    ['Chute d\'éléments instables depuis les crêtes ou parois','Purge en continu de tout élément instable, pendant toute la durée des travaux — à charge de l\'entreprise'],
+    // R.4534-28
+    ['Effondrement d\'un surplomb non abattable','Étaiement ou consolidation des surplombs — développée en PPSPS'],
+    // R.4534-29
+    ['Absence de protection pendant l\'avancement des travaux','Mise en place du blindage au fur et à mesure de l\'avancement — développée en PPSPS'],
+    // R.4534-30
+    ['Blindage insuffisant par rapport à la profondeur de la fouille','Hauteur du blindage ≥ profondeur de la fouille, calage après descente — développée en PPSPS'],
+    // R.4534-31
+    ['Chute d\'objets dans la fouille','Plinthes ou blindage débordant ≥ 15 cm — développée en PPSPS'],
+    // R.4534-32
+    ['Chute de matériaux stockés en bord de tranchée','Berme de dépôt ≥ 40 cm le long des tranchées > 1,30 m, tenue dégagée — développée en PPSPS'],
+    // R.4534-33
+    ['Infiltration d\'eau fragilisant les parois','Gestion des eaux d\'infiltration (drainage, pompage) — à charge de l\'entreprise selon les conditions du chantier'],
+    // R.4534-34
+    ['Fragilisation du talus après pluie ou gel','Examen du talus après pluie/gel, consolidation si besoin, traçabilité au registre de sécurité — à charge de l\'entreprise'],
+    // R.4534-35
+    ['Impossibilité d\'évacuer rapidement une fouille en cas d\'incident','Moyens d\'évacuation rapide prévus avant occupation de la fouille — à charge de l\'entreprise'],
+    // R.4534-36
+    ['Chute lors du franchissement d\'une tranchée','Passage sécurisé pour franchir toute tranchée > 40 cm — à charge de l\'entreprise'],
+    // R.4534-37
+    ['Éboulement lors du retrait du blindage ou de l\'étaiement','Retrait uniquement après mise en œuvre des mesures anti-éboulement — développée en PPSPS'],
+    // R.4534-38
+    ['Présence de personnel pendant un abattage en sous-cave','Abattage uniquement par engins mécaniques, zone interdite pendant l\'opération — à charge de l\'entreprise'],
+    // R.4534-39
+    ['Découverte d\'un engin explosif','Arrêt immédiat des travaux, alerte des autorités compétentes — consigne générale du chantier, cf. section urgences du PGC']
   ];
-  b += wTable(['Article','Obligation essentielle','Mesure retenue'], lignes, [1300,3800,3900]);
+  b += wTable(['Risque identifié', 'Sujétions & Prévention CSPS'], lignes, [4500,4500]);
   b += wSep();
   return b;
 }
