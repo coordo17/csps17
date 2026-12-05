@@ -1166,6 +1166,9 @@
           <div class="form-card-header">&#127963; Organismes de prevention (selon region du chantier)</div>
           <div class="form-card-body">
             <div class="organismes-note">Ces organismes seront utilises dans tous les documents : Declaration Prealable, Fiche Diffusion PGC, RJC, DGI, etc.</div>
+            <div style="margin-bottom:10px;">
+              <button type="button" class="btn btn-outline btn-sm" onclick="suggererOrganismesPrevention()" title="Pre-remplit les champs encore vides a partir du departement de l'adresse du chantier (tables DREETS/CARSAT/OPPBTP) -- ne touche jamais a un champ deja rempli ; chaque champ pre-rempli est surligne pour rappeler qu'il reste a verifier avant d'enregistrer.">&#128161; Suggerer organismes (selon adresse du chantier)</button>
+            </div>
             <div class="form-row">
               <div class="field"><label>Inspection du Travail (DREETS / DDETS)</label><input type="text" id="org-dreets-nom" placeholder="Ex : DDETSPP 29 - Direction Departementale Finistere"></div>
               <div class="field"><label>Adresse DREETS</label><input type="text" id="org-dreets-adresse" placeholder="Ex : 2 rue de Kerivin, 29000 Quimper"></div>
@@ -11550,6 +11553,280 @@ function _departementDepuisAdresse(adresse){
   if(cp.slice(0,2) === '97' || cp.slice(0,2) === '98') return cp.slice(0,3);
   return cp.slice(0,2);
 }
+
+// [Organismes concessionnaires - 05/12, portage Harmo -> CSPS17, demande
+// d'Alain] tables de reference DREETS/CARSAT/OPPBTP par departement/region,
+// portees verbatim depuis Harmo (public/index.html), pour PRE-REMPLIR (et
+// seulement pre-remplir, jamais ecraser une valeur deja saisie) les 3
+// champs manuels de l'onglet Organismes -- cf. suggererOrganismesPrevention()
+// plus bas. Alain reste seul a valider/corriger chaque champ avant
+// Enregistrer l'affaire.
+var REGIONS_PAR_DEPARTEMENT = {
+  '01':"Auvergne-Rhone-Alpes",'03':"Auvergne-Rhone-Alpes",'07':"Auvergne-Rhone-Alpes",'15':"Auvergne-Rhone-Alpes",'26':"Auvergne-Rhone-Alpes",'38':"Auvergne-Rhone-Alpes",'42':"Auvergne-Rhone-Alpes",'43':"Auvergne-Rhone-Alpes",'63':"Auvergne-Rhone-Alpes",'69':"Auvergne-Rhone-Alpes",'73':"Auvergne-Rhone-Alpes",'74':"Auvergne-Rhone-Alpes",
+  '21':"Bourgogne-Franche-Comte",'25':"Bourgogne-Franche-Comte",'39':"Bourgogne-Franche-Comte",'58':"Bourgogne-Franche-Comte",'70':"Bourgogne-Franche-Comte",'71':"Bourgogne-Franche-Comte",'89':"Bourgogne-Franche-Comte",'90':"Bourgogne-Franche-Comte",
+  '22':"Bretagne",'29':"Bretagne",'35':"Bretagne",'56':"Bretagne",
+  '18':"Centre-Val de Loire",'28':"Centre-Val de Loire",'36':"Centre-Val de Loire",'37':"Centre-Val de Loire",'41':"Centre-Val de Loire",'45':"Centre-Val de Loire",
+  '2A':"Corse",'2B':"Corse",'20':"Corse",
+  '08':"Grand Est",'10':"Grand Est",'51':"Grand Est",'52':"Grand Est",'54':"Grand Est",'55':"Grand Est",'57':"Grand Est",'67':"Grand Est",'68':"Grand Est",'88':"Grand Est",
+  '02':"Hauts-de-France",'59':"Hauts-de-France",'60':"Hauts-de-France",'62':"Hauts-de-France",'80':"Hauts-de-France",
+  '75':"Ile-de-France",'77':"Ile-de-France",'78':"Ile-de-France",'91':"Ile-de-France",'92':"Ile-de-France",'93':"Ile-de-France",'94':"Ile-de-France",'95':"Ile-de-France",
+  '14':"Normandie",'27':"Normandie",'50':"Normandie",'61':"Normandie",'76':"Normandie",
+  '16':"Nouvelle-Aquitaine",'17':"Nouvelle-Aquitaine",'19':"Nouvelle-Aquitaine",'23':"Nouvelle-Aquitaine",'24':"Nouvelle-Aquitaine",'33':"Nouvelle-Aquitaine",'40':"Nouvelle-Aquitaine",'47':"Nouvelle-Aquitaine",'64':"Nouvelle-Aquitaine",'79':"Nouvelle-Aquitaine",'86':"Nouvelle-Aquitaine",'87':"Nouvelle-Aquitaine",
+  '09':"Occitanie",'11':"Occitanie",'12':"Occitanie",'30':"Occitanie",'31':"Occitanie",'32':"Occitanie",'34':"Occitanie",'46':"Occitanie",'48':"Occitanie",'65':"Occitanie",'66':"Occitanie",'81':"Occitanie",'82':"Occitanie",
+  '44':"Pays de la Loire",'49':"Pays de la Loire",'53':"Pays de la Loire",'72':"Pays de la Loire",'85':"Pays de la Loire",
+  '04':"Provence-Alpes-Cote d'Azur",'05':"Provence-Alpes-Cote d'Azur",'06':"Provence-Alpes-Cote d'Azur",'13':"Provence-Alpes-Cote d'Azur",'83':"Provence-Alpes-Cote d'Azur",'84':"Provence-Alpes-Cote d'Azur",
+  '971':"Guadeloupe",'972':"Martinique",'973':"Guyane",'974':"La Reunion",'976':"Mayotte"
+};
+// [Audit adresses - 05/11] 5 adresses corrigees (Occitanie, Hauts-de-
+// France, Normandie, Centre-Val de Loire, Bourgogne-Franche-Comte) a
+// partir d'un tableau officiel OPPBTP (accessibilite PMR par agence)
+// fourni par Alain -- Normandie et Bourgogne-Franche-Comte avaient meme
+// change de ville (Rouen->Caen/Saint-Contest, Besancon->Dijon). Les
+// autres entrees (Auvergne-Rhone-Alpes, Bretagne, Ile-de-France, Grand
+// Est, PACA-Corse, Nouvelle-Aquitaine, Pays de la Loire) sont confirmees
+// correctes par le meme document. Les 4 entrees Outre-mer n'y figurent
+// pas, non verifiees dans cette passe.
+// [Audit adresses - 05/11, suite] Alain a confirme en direct depuis les
+// pages de contact officielles oppbtp.com (noms des directeurs d'agence,
+// emails en @oppbtp.fr) : Normandie (Saint-Contest) et Bourgogne-
+// Franche-Comte (Dijon) confirmees telles que corrigees precedemment ;
+// Centre-Val de Loire ramenee a son adresse d'origine "3 rue du
+// Greffoir, Orleans" (une correction intermediaire vers "71 rue des
+// Cinq-Piquets", issue d'une source moins fiable, etait en fait fausse) ;
+// Ile-de-France : code postal corrige en 92660 Cedex (1 rue Heyrault
+// restait correct) -- a ne pas confondre avec le siege national/Comite
+// national OPPBTP, qui est a une autre adresse (25 avenue du
+// General-Leclerc, meme ville).
+var OPPBTP_PAR_REGION = {
+  "Ile-de-France": {nom:"OPPBTP Ile-de-France", adresse:"1 rue Heyrault, 92660 Boulogne-Billancourt Cedex"},
+  "Auvergne-Rhone-Alpes": {nom:"OPPBTP Auvergne-Rhone-Alpes", adresse:"45 avenue Leclerc, 69007 Lyon"},
+  "Nouvelle-Aquitaine": {nom:"OPPBTP Nouvelle-Aquitaine", adresse:"9 avenue Raymond Manaud, 33520 Bruges"},
+  "Occitanie": {nom:"OPPBTP Occitanie", adresse:"3 chemin du Pigeonnier de la Cepiere, BP 53645, 31036 Toulouse Cedex 1"},
+  "Provence-Alpes-Cote d'Azur": {nom:"OPPBTP Provence-Alpes-Cote d'Azur et Corse", adresse:"10 place de la Joliette, 13002 Marseille"},
+  "Corse": {nom:"OPPBTP Provence-Alpes-Cote d'Azur et Corse", adresse:"10 place de la Joliette, 13002 Marseille"},
+  "Pays de la Loire": {nom:"OPPBTP Pays de la Loire", adresse:"275 boulevard Marcel Paul, 44800 Saint-Herblain"},
+  "Bretagne": {nom:"OPPBTP Bretagne", adresse:"18-20 rue Bahon-Rault, 35000 Rennes"},
+  "Hauts-de-France": {nom:"OPPBTP Hauts-de-France", adresse:"340 avenue de la Marne (Parc Europe, bat. 10), 59700 Marcq-en-Baroeul"},
+  "Normandie": {nom:"OPPBTP Normandie", adresse:"Immeuble la Marseillaise, 28 rue Martin Luther King, 14280 Saint-Contest"},
+  "Grand Est": {nom:"OPPBTP Grand Est", adresse:"16 rue Gabriel Voisin, 51100 Reims"},
+  "Centre-Val de Loire": {nom:"OPPBTP Centre-Val de Loire", adresse:"3 rue du Greffoir, 45000 Orleans"},
+  "Bourgogne-Franche-Comte": {nom:"OPPBTP Bourgogne-Franche-Comte", adresse:"6 rue Saint-John Perse (Immeuble Isis), 21000 Dijon"},
+  // [Adresses corrigees - 05/11] confirme par Alain via le Plan
+  // strategique OPPBTP 2030 (oppbtp.com, 2026) : chaque territoire a sa
+  // propre agence (pas d'antenne unique Antilles-Guyane comme suggere par
+  // une source anterieure moins fiable) -- Guadeloupe et Martinique
+  // separees, adresse Guyane confirmee inchangee.
+  "Guadeloupe": {nom:"OPPBTP Guadeloupe", adresse:"102 Centre Saint John Perse, quai Ferdinand de Lesseps, 97110 Pointe-a-Pitre"},
+  "Martinique": {nom:"OPPBTP Martinique", adresse:"15 place d'Armes, 97232 Le Lamentin"},
+  "Guyane": {nom:"OPPBTP Guyane", adresse:"3125 route d'Attila Cabassou, 97354 Remire-Montjoly"},
+  "La Reunion": {nom:"OPPBTP Ocean Indien", adresse:"32 avenue Pasteur, lycee professionnel Jean Hinglo, 97420 Le Port"},
+  "Mayotte": {nom:"OPPBTP Ocean Indien", adresse:"32 avenue Pasteur, lycee professionnel Jean Hinglo, 97420 Le Port (a verifier pour Mayotte)"}
+};
+var DREETS_PAR_REGION = {
+  "Ile-de-France": "DRIEETS Ile-de-France",
+  "Auvergne-Rhone-Alpes": "DREETS Auvergne-Rhone-Alpes",
+  "Nouvelle-Aquitaine": "DREETS Nouvelle-Aquitaine",
+  "Occitanie": "DREETS Occitanie",
+  "Provence-Alpes-Cote d'Azur": "DREETS Provence-Alpes-Cote d'Azur",
+  "Corse": "DREETS Corse",
+  "Pays de la Loire": "DREETS Pays de la Loire",
+  "Bretagne": "DREETS Bretagne",
+  "Hauts-de-France": "DREETS Hauts-de-France",
+  "Normandie": "DREETS Normandie",
+  "Grand Est": "DREETS Grand Est",
+  "Centre-Val de Loire": "DREETS Centre-Val de Loire",
+  "Bourgogne-Franche-Comte": "DREETS Bourgogne-Franche-Comte",
+  "Guadeloupe": "DEETS Guadeloupe",
+  "Martinique": "DEETS Martinique",
+  "Guyane": "DGTM Guyane",
+  "La Reunion": "DEETS La Reunion",
+  "Mayotte": "DEETS Mayotte"
+};
+// [Inspection du travail par departement - 27/08] Remplace le fallback
+// regional DREETS_PAR_REGION (nom generique par region, sans adresse) par
+// une table departementale precise (nom DDETS/DDETSPP exact, adresse,
+// telephone, e-mail) construite a partir d'un annuaire fourni par
+// l'utilisateur (Service-Public, 2026). Pour les departements non couverts
+// (a verifier dans l'annuaire officiel selon la source), organismesPreventionPourAdresse
+// retombe sur DREETS_PAR_REGION avec la mention explicite "a verifier".
+// [Audit adresses - 05/11, demande d'Alain : "verifie si d'autres adresses
+// pour les administrations ont change"] 15 adresses corrigees apres
+// croisement avec deux sources fournies par Alain : l'annuaire national
+// "inspection du travail" de cse-guide.fr (par departement, avec adresses
+// postales) et le PDF officiel "Coordonnees des caisses de retraites"
+// (pour la table CARSAT, plus bas). Changements significatifs (rue et/ou
+// ville differente, pas juste un code cedex) : Charente-Maritime (17,
+// departement d'Alain -- Cite administrative Duperre remplacee par 3
+// avenue Porte Dauphine, La Rochelle), Cote-d'Or (21), Doubs (25), Drome
+// (26 -- deux sites DDETS distincts, bascule sur le pole Travail/Inspection
+// plutot que Solidarites), Finistere (29), Loire-Atlantique (44),
+// Maine-et-Loire (49), Manche (50 -- siege transfere a Saint-Lo), Meurthe-
+// et-Moselle (54 -- ville differente, Vandoeuvre-les-Nancy), Nievre (58),
+// Yonne (89), Territoire de Belfort (90). Corrections mineures (code
+// postal/cedex ou rue->avenue) : Aveyron (12), Calvados (14), Gironde (33),
+// Isere (38). Cas restes en l'etat faute de source fiable ou source
+// contradictoire (ex. Allier/03 : "Yzeure" vs "Moulins" selon la source) --
+// a verifier au cas par cas si besoin.
+var INSPECTION_PAR_DEPARTEMENT = {
+  '01': { nom:"DDETS Ain", adresse:"34 avenue des Belges, 01012 Bourg-en-Bresse", tel:"04 74 45 91 39", email:"ddets-direction@ain.gouv.fr" },
+  '02': { nom:"DDETS Aisne", adresse:"Cite administrative, rue Marcel Bleuet, 02016 Laon", tel:"03 60 81 50 00", email:"ddets-directeur@aisne.gouv.fr" },
+  // [Audit adresses - 05/11] "Yzeure" confirme correct (vs "Moulins" d'une
+  // source divergente) par annuaire-administration.com -- CS ajoute.
+  '03': { nom:"DDETSPP Allier", adresse:"20 rue Aristide-Briand, CS 60042, 03402 Yzeure Cedex", tel:"04 70 48 35 00", email:"ddetspp@allier.gouv.fr" },
+  '07': { nom:"DDETSPP Ardeche", adresse:"7 boulevard du Lycee, 07007 Privas", tel:"04 75 66 53 00", email:"ddetspp@ardeche.gouv.fr" },
+  '08': { nom:"DDETSPP Ardennes", adresse:"18 avenue Francois-Mitterrand, 08005 Charleville-Mezieres", tel:"03 10 07 34 00", email:"ddetspp@ardennes.gouv.fr" },
+  // [Adresse corrigee - 05/11] code postal "09122" etait faux -- confirme
+  // "09003 Foix Cedex" par le PDF officiel annuaireariege-2.pdf
+  // (occitanie.dreets.gouv.fr), qui donne aussi le BP130 manquant.
+  '09': { nom:"DDETSPP Ariege", adresse:"9 rue du Lieutenant Paul-Delpech, BP130, 09003 Foix Cedex", tel:"0 806 000 126", email:null },
+  '10': { nom:"DDETSPP Aube", adresse:"2 rue Fernand Giroux, 10025 Troyes", tel:"0 806 000 126", email:"ddetspp-droit-du-travail@aube.gouv.fr" },
+  '11': { nom:"DDETSPP Aude", adresse:"Cite administrative, place Gaston Jourdanne, 11000 Carcassonne", tel:"0 806 000 126", email:"ddetspp-droit-du-travail@aude.gouv.fr" },
+  '12': { nom:"DDETSPP Aveyron", adresse:"9 avenue de Bruxelles - Bourran, BP 3125, 12031 Rodez Cedex 9", tel:"05 65 73 52 00", email:"ddetspp@aveyron.gouv.fr" },
+  '13': { nom:"DDETS Bouches-du-Rhone", adresse:"55 boulevard Perier, 13415 Marseille", tel:"04 91 57 96 00", email:null },
+  '14': { nom:"DDETS Calvados", adresse:"3 place Saint-Clair, BP 30003, 14201 Herouville-Saint-Clair Cedex", tel:"02 58 50 80 00", email:"ddets-direction@calvados.gouv.fr" },
+  '15': { nom:"DDETSPP Cantal", adresse:"1 rue de l'Olmet - Porte B, 15007 Aurillac", tel:"04 63 27 32 00", email:"ddetspp@cantal.gouv.fr" },
+  '16': { nom:"DDETSPP Charente", adresse:"Cite administrative, batiment A, 4 rue Raymond-Poincare, 16001 Angouleme", tel:"05 16 16 62 00", email:"ddetspp@charente.gouv.fr" },
+  '17': { nom:"DDETS Charente-Maritime", adresse:"3 avenue Porte Dauphine, 17021 La Rochelle Cedex 1", tel:"05 17 83 47 31", email:"ddets-renseignement@charente-maritime.gouv.fr" },
+  '18': { nom:"DDETSPP Cher", adresse:"Cite administrative Lariboisiere, 6 place de la Pyrotechnie, 18020 Bourges", tel:"02 48 67 18 18", email:"ddetspp@cher.gouv.fr" },
+  '19': { nom:"DDETSPP Correze", adresse:"Cite administrative Jean-Montalat, place Martial-Brigouleix, 19011 Tulle", tel:"05 87 01 91 10", email:"ddetspp@correze.gouv.fr" },
+  '21': { nom:"DDETS Cote-d'Or", adresse:"21 boulevard Voltaire, BP 81110, 21011 Dijon Cedex", tel:"03 80 68 30 00", email:"ddets-direction@cote-dor.gouv.fr" },
+  '22': { nom:"DDETS Cotes-d'Armor", adresse:"1-3 boulevard Edouard-Prigent, 22000 Saint-Brieuc", tel:"02 21 27 33 77", email:"ddets-renseignements@cotes-darmor.gouv.fr" },
+  '23': { nom:"DDETSPP Creuse", adresse:"1 place Varillas, 23007 Gueret", tel:"05 55 51 59 00", email:"ddetspp@creuse.gouv.fr" },
+  '24': { nom:"DDETSPP Dordogne", adresse:"18 rue du 26eme Regiment d'infanterie, 24024 Perigueux", tel:"05 53 03 65 00", email:"ddetspp@dordogne.gouv.fr" },
+  '25': { nom:"DDETS Doubs", adresse:"5 voie Gisele Halimi, BP 91705, 25043 Besancon Cedex", tel:null, email:null },
+  '26': { nom:"DDETS Drome", adresse:"70 avenue de la Marne, BP 2121, 26021 Valence Cedex", tel:"04 26 52 68 00", email:"ddets@drome.gouv.fr" },
+  '27': { nom:"DDETS Eure", adresse:"Cite administrative, boulevard Georges-Chauvin, 27023 Evreux", tel:"02 32 31 84 50", email:"ddets@eure.gouv.fr" },
+  '29': { nom:"DDETS Finistere", adresse:"18 rue Anatole Le Braz, CS41021, 29196 Quimper Cedex", tel:"02 98 55 63 02", email:"ddets-renseignements@finistere.gouv.fr" },
+  '33': { nom:"DDETS Gironde", adresse:"Tour Innova, 26 rue des Maraichers, CS 32060, 33088 Bordeaux Cedex", tel:null, email:null },
+  // [Adresse corrigee - 05/11] "Immeuble Le Newton, 3 bis avenue de
+  // Belle-Fontaine, 35517 Cesson-Sevigne" etait obsolete -- confirme par
+  // le document officiel DREETS Bretagne (coordonnees_ddets.pdf).
+  '35': { nom:"DDETS Ille-et-Vilaine", adresse:"15 avenue de Cucille, 35919 Rennes Cedex 9", tel:"02 99 12 22 22", email:"ddets-renseignements@ille-et-vilaine.gouv.fr" },
+  '37': { nom:"DDETS Indre-et-Loire", adresse:"8 rue Alexander-Fleming, 37016 Tours", tel:"02 47 31 57 01", email:"ddets@indre-et-loire.gouv.fr" },
+  '38': { nom:"DDETS Isere", adresse:"1 avenue Marie-Reynoard, 38029 Grenoble Cedex 2", tel:null, email:"ddets@isere.gouv.fr" },
+  '44': { nom:"DDETS Loire-Atlantique", adresse:"1A boulevard de Berlin, 44047 Nantes", tel:"0 806 000 126", email:"ddets@loire-atlantique.gouv.fr" },
+  '49': { nom:"DDETS Maine-et-Loire", adresse:"12 rue Papiau de la Verrie, CS 23607, 49036 Angers Cedex 1", tel:"02 41 72 47 20", email:"ddets@maine-et-loire.gouv.fr" },
+  '50': { nom:"DDETS Manche", adresse:"1 bis avenue de la Liberation, BP 20524, 50000 Saint-Lo Cedex", tel:"02 33 88 32 00", email:"ddets@manche.gouv.fr" },
+  '51': { nom:"DDETSPP Marne", adresse:"Cite administrative Tirlet, 7 rue de la Charriere, 51011 Chalons-en-Champagne", tel:"03 51 37 64 00", email:"ddetspp@marne.gouv.fr" },
+  '53': { nom:"DDETSPP Mayenne", adresse:"Cite administrative, 60 rue Mac-Donald, 53063 Laval", tel:"02 43 67 60 60", email:"ddetspp@mayenne.gouv.fr" },
+  '54': { nom:"DDETS Meurthe-et-Moselle", adresse:"23 boulevard de l'Europe, 54500 Vandoeuvre-les-Nancy", tel:"03 57 29 13 13", email:"ddets-direction@meurthe-et-moselle.gouv.fr" },
+  // [Adresse corrigee - 05/11] "Parc Pompidou, rue de Rohan, 56034 Vannes"
+  // etait obsolete -- confirme par le document officiel DREETS Bretagne
+  // (coordonnees_ddets.pdf) ET par la Declaration Prealable officielle du
+  // chantier Auray (meme adresse citee independamment).
+  '56': { nom:"DDETS Morbihan", adresse:"32 boulevard de la Resistance, CS 62541, 56019 Vannes Cedex", tel:"02 97 26 26 26", email:"ddets-direction@morbihan.gouv.fr" },
+  '57': { nom:"DDETS Moselle", adresse:"Cite administrative, 1 rue du Chanoine-Collin, 57036 Metz", tel:"03 87 56 54 00", email:"ddets-renseignement@moselle.gouv.fr" },
+  '58': { nom:"DDETSPP Nievre", adresse:"11 rue Pierre-Emile Gaspard, CS 70066, 58027 Nevers Cedex", tel:"03 86 60 70 80", email:"ddetspp@nievre.gouv.fr" },
+  '70': { nom:"DDETSPP Haute-Saone", adresse:"4 place Rene Hologne, 70006 Vesoul", tel:"03 84 96 17 18", email:"ddetspp@haute-saone.gouv.fr" },
+  '71': { nom:"DDETS Saone-et-Loire", adresse:"173 boulevard Henri Dunant, 71031 Macon", tel:"03 85 32 72 00", email:"ddets@saone-et-loire.gouv.fr" },
+  '72': { nom:"DDETS Sarthe", adresse:"19 boulevard Paixhans, 72018 Le Mans", tel:"02 85 32 77 00", email:"ddets@sarthe.gouv.fr" },
+  '73': { nom:"DDETSPP Savoie", adresse:"321 chemin des Moulins, 73011 Chambery", tel:"04 79 33 15 18", email:"ddetspp@savoie.gouv.fr" },
+  '89': { nom:"DDETSPP Yonne", adresse:"1 rue de Preuilly, CS 40013, 89010 Auxerre Cedex", tel:"03 86 72 69 00", email:"ddetspp@yonne.gouv.fr" },
+  '90': { nom:"DDETSPP Territoire de Belfort", adresse:"11 rue du Cdt Jean Legrand, CS 40483, 90016 Belfort Cedex", tel:null, email:"ddetspp-direction@territoire-de-belfort.gouv.fr" }
+};
+// Le decoupage CARSAT ne suit PAS les regions administratives actuelles
+// (regime anterieur a la reforme territoriale de 2016), reconstitue
+// departement par departement a partir d'une liste sourcee le 27/08.
+var CARSAT_PAR_DEPARTEMENT = (function(){
+  var groupes = [
+    [["67","68","57"], {nom:"Carsat Alsace-Moselle", adresse:"36 rue du Doubs, 67011 Strasbourg Cedex 1"}],
+    [["24","33","40","47","64"], {nom:"Carsat Aquitaine", adresse:"80 avenue de la Jallere, 33053 Bordeaux Cedex"}],
+    [["03","15","43","63"], {nom:"Carsat Auvergne", adresse:"63036 Clermont-Ferrand Cedex 9"}],
+    [["16","17","19","23","79","86","87"], {nom:"Carsat Centre-Ouest", adresse:"37 avenue du President Rene Coty, 87048 Limoges Cedex"}],
+    [["18","28","36","37","41","45"], {nom:"Carsat Centre-Val de Loire", adresse:"30 boulevard Jean-Jaures, 45033 Orleans Cedex 01"}],
+    [["02","59","60","62","80"], {nom:"Carsat Hauts-de-France", adresse:"11 allee Vauban, 59662 Villeneuve d'Ascq Cedex"}],
+    [["75","77","78","91","92","93","94","95"], {nom:"Cnav Ile-de-France", adresse:"3 allee Jean Renoir, 93160 Noisy-le-Grand"}],
+    [["14","27","50","61","76"], {nom:"Carsat Normandie", adresse:"5 avenue du Grand Cours, CS 36028, 76028 Rouen Cedex 1"}],
+    [["44","49","53","72","85"], {nom:"Carsat Pays de la Loire", adresse:"2 place de Bretagne, 44932 Nantes Cedex 9"}],
+    [["01","07","26","38","42","69","73","74"], {nom:"Carsat Rhone-Alpes", adresse:"35 rue Maurice Flandin, 69436 Lyon Cedex"}],
+    [["04","05","06","13","83","84","2A","2B","20"], {nom:"Carsat Sud-Est", adresse:"35 rue George, 13386 Marseille Cedex 20"}],
+    [["09","12","31","32","46","65","81","82"], {nom:"Carsat Midi-Pyrenees", adresse:"2 rue Georges Vivent, 31065 Toulouse Cedex 9"}],
+    [["11","30","34","48","66"], {nom:"Carsat Languedoc-Roussillon", adresse:"29 cours Gambetta, 34068 Montpellier Cedex 2"}],
+    // [Adresse corrigee - 05/11] "Cours des Allies, 35031" etait obsolete --
+    // confirme par la Declaration Prealable du chantier Auray et une source
+    // independante (annuaire-administration.com) : la Carsat Bretagne a
+    // demenage au 236 rue de Chateaugiron, 35030 Rennes Cedex 9.
+    // [Audit adresses - 05/11] 6 autres Carsat corrigees dans la meme
+    // passe (Centre-Val de Loire, Centre-Ouest, Nord-Est, Rhone-Alpes,
+    // Normandie, Bourgogne-Franche-Comte), confirmees par le document
+    // officiel "Coordonnees des caisses de retraite" fourni par Alain,
+    // recoupe avec une recherche web independante pour chacune.
+    [["22","29","35","56"], {nom:"Carsat Bretagne", adresse:"236 rue de Chateaugiron, 35030 Rennes Cedex 9"}],
+    [["08","10","51","52","54","55","88"], {nom:"Carsat Nord-Est", adresse:"81 a 85 rue de Metz, 54073 Nancy Cedex"}],
+    [["21","25","39","58","70","71","89","90"], {nom:"Carsat Bourgogne-Franche-Comte", adresse:"46 rue Elsa Triolet, 21044 Dijon Cedex"}]
+  ];
+  var table = {};
+  groupes.forEach(function(g){ g[0].forEach(function(dep){ table[dep] = g[1]; }); });
+  return table;
+})();
+function organismesPreventionPourAdresse(adresse){
+  var dep = _departementDepuisAdresse(adresse);
+  if(!dep) return null;
+  var region = REGIONS_PAR_DEPARTEMENT[dep];
+  if(!region) return null;
+  var carsat = CARSAT_PAR_DEPARTEMENT[dep] || null;
+  var oppbtp = OPPBTP_PAR_REGION[region] || null;
+  var dreetsNom = DREETS_PAR_REGION[region] || null;
+  var inspection = INSPECTION_PAR_DEPARTEMENT[dep] || null;
+  if(!inspection && dreetsNom){
+    inspection = { nom: dreetsNom + ' — Unite departementale (dept. ' + dep + ', a verifier annuaire officiel)', adresse:null, tel:null, email:null };
+  }
+  return {
+    departement: dep,
+    region: region,
+    carsat: carsat,
+    oppbtp: oppbtp,
+    inspection: inspection
+  };
+}
+
+// [Organismes concessionnaires - 05/12, demande d'Alain : "pour pre-remplir
+// ces 3 champs (a valider/corriger par moi, jamais en automatique
+// silencieux)"] bouton "Suggerer organismes" de l'onglet Organismes.
+// Principe strict : ne remplit QUE les champs actuellement vides (jamais
+// n'ecrase une valeur deja saisie/corrigee par Alain), et surligne chaque
+// champ rempli (fond jaune clair) pour signaler explicitement que c'est
+// une suggestion a verifier, pas une donnee validee.
+function suggererOrganismesPrevention(){
+  var elAdresse = document.getElementById('chantier-adresse');
+  var adresse = elAdresse ? elAdresse.value : '';
+  var orgPrev = organismesPreventionPourAdresse(adresse);
+  if(!orgPrev){
+    showToast('Adresse du chantier manquante ou departement non reconnu — impossible de suggerer', 'error');
+    return;
+  }
+  var nb = 0;
+  function remplirSiVide(id, valeur){
+    if(!valeur) return;
+    var el = document.getElementById(id);
+    if(!el || el.value.trim()) return; // jamais ecraser une valeur deja saisie
+    el.value = valeur;
+    el.style.background = '#fef3c7';
+    el.title = 'Suggestion automatique (departement ' + orgPrev.departement + ') — a verifier avant Enregistrer l\'affaire';
+    nb++;
+  }
+  if(orgPrev.inspection){
+    remplirSiVide('org-dreets-nom', orgPrev.inspection.nom);
+    var insAdr = orgPrev.inspection.adresse
+      ? orgPrev.inspection.adresse + (orgPrev.inspection.tel ? ' — Tel. ' + orgPrev.inspection.tel : '') + (orgPrev.inspection.email ? ' — ' + orgPrev.inspection.email : '')
+      : '';
+    remplirSiVide('org-dreets-adresse', insAdr);
+  }
+  if(orgPrev.carsat){
+    remplirSiVide('org-carsat-nom', orgPrev.carsat.nom);
+    remplirSiVide('org-carsat-adresse', orgPrev.carsat.adresse);
+  }
+  if(orgPrev.oppbtp){
+    remplirSiVide('org-oppbtp-nom', orgPrev.oppbtp.nom);
+    remplirSiVide('org-oppbtp-adresse', orgPrev.oppbtp.adresse);
+  }
+  if(nb){
+    showToast(nb + ' champ(s) pre-rempli(s) a partir du departement ' + orgPrev.departement + ' — a verifier/corriger avant d\'enregistrer', 'success');
+  } else {
+    showToast('Rien a suggerer : les champs sont deja renseignes (ou departement ' + orgPrev.departement + ' non couvert par les tables)', 'error');
+  }
+}
+
 function genererPGCNatif(ref){
   ref = ref || 'PGCR';
   var affaire = currentAffaireObj();
