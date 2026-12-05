@@ -11539,6 +11539,17 @@ function corpsSecoursEvacuationNatif(c){
 // reste donc fidele a ce que fait reellement Harmo : meme contenu, seuls le
 // nom de fichier et l'entree RJC (nature/titre/ref) different selon le bouton
 // utilise.
+// [Organismes concessionnaires - 05/12, portage Harmo -> CSPS17] extrait le
+// code postal (5 chiffres) d'une adresse et en deduit le numero de
+// departement (2 chiffres, ou 3 pour les DOM 97x/98x) -- deterministe,
+// jamais invente : retourne null si aucun code postal n'est trouve.
+function _departementDepuisAdresse(adresse){
+  var m = String(adresse||'').match(/\b(\d{5})\b/);
+  if(!m) return null;
+  var cp = m[1];
+  if(cp.slice(0,2) === '97' || cp.slice(0,2) === '98') return cp.slice(0,3);
+  return cp.slice(0,2);
+}
 function genererPGCNatif(ref){
   ref = ref || 'PGCR';
   var affaire = currentAffaireObj();
@@ -11608,6 +11619,22 @@ function genererPGCNatif(ref){
     if(org.oppbtp && org.oppbtp.nom) lignesOrg.push('OPPBTP : '+org.oppbtp.nom+(org.oppbtp.adresse?' — '+org.oppbtp.adresse:''));
     if(org.ct && org.ct.nom) lignesOrg.push('Contrôleur technique : '+org.ct.nom);
     if(org.medecin) lignesOrg.push('Médecin du travail : '+org.medecin);
+    // [Organismes concessionnaires - 05/12, portage Harmo -> CSPS17, lacune
+    // confirmee par audit comparatif Auray] GRDF est un numero national
+    // unique (confirme 0800 47 33 33) ; Enedis est un numero propre a
+    // chaque departement, format 09 72 67 50 + code departement (confirme),
+    // deduit ici du departement du chantier (c.adresse) via
+    // _departementDepuisAdresse -- pas de numero affiche si le departement
+    // n'est pas connu (pas d'invention). Le guichet unique DT/DICT est une
+    // URL fixe, toujours affichee.
+    lignesOrg.push('Urgence gaz (GRDF) : 0 800 47 33 33 (appel gratuit, 24h/24 et 7j/7)');
+    (function(){
+      var _depEnedis = c.adresse ? _departementDepuisAdresse(c.adresse) : null;
+      if(_depEnedis && /^\d{2}$/.test(_depEnedis)){
+        lignesOrg.push('Urgence électricité (Enedis) : 09 72 67 50 ' + _depEnedis + ' (24h/24 et 7j/7)');
+      }
+    })();
+    lignesOrg.push('Guichet unique DT/DICT : www.reseaux-et-canalisations.ineris.fr');
     if(lignesOrg.length){
       body += wP('Organismes de prévention',{b:true,sz:20,spacing:60});
       lignesOrg.forEach(function(l){ body += wLi(l); });
