@@ -6277,6 +6277,22 @@ function assistantDepouillementPrecedent() {
   }
 }
 
+// 07/12 (demande d'Alain, suite a une correction d'un seul champ apres une
+// reunion de chantier) : avant, pour corriger UN SEUL champ parmi les 15
+// (deja tous pre-remplis par la relecture), il fallait cliquer "Suivant"
+// autant de fois que necessaire pour l'atteindre -- rien n'etait perdu
+// (chaque champ reste pre-rempli), mais c'etait fastidieux. Ce selecteur
+// permet de sauter directement a un champ precis, sans repasser par les
+// autres ; _assistantDepouillementSauverTexteCourant() garantit que le
+// champ qu'on quitte est bien sauvegarde avant le saut.
+function assistantDepouillementAllerA(indexChoisi) {
+  _assistantDepouillementSauverTexteCourant();
+  var idx = parseInt(indexChoisi, 10);
+  if (isNaN(idx) || idx < 0 || idx > CHAMPS_ASSISTANT_DEPOUILLEMENT.length) return;
+  _assistantDepouillementEtat.etapeIndex = idx;
+  afficherEcranAssistantDepouillement();
+}
+
 function afficherEcranAssistantDepouillement() {
   var etat = _assistantDepouillementEtat;
   var overlay = document.getElementById('assistant-depouillement-overlay');
@@ -6292,7 +6308,17 @@ function afficherEcranAssistantDepouillement() {
     + '<span style="font-size:13px;color:var(--text-light);">Champ ' + (etat.etapeIndex + 1) + ' / ' + total + ' — ' + etat.nbDocumentsLus + ' document(s) lu(s) sur ' + etat.nbDocumentsTotal + '</span>'
     + '<button type="button" class="btn btn-outline btn-sm" onclick="fermerAssistantDepouillement()">&#10005; Fermer sans enregistrer</button>'
     + '</div>'
-    + '<div style="height:6px;background:var(--border);border-radius:3px;margin:8px 0 20px;overflow:hidden;"><div style="height:100%;width:' + Math.round((etat.etapeIndex / total) * 100) + '%;background:var(--blue-dark);"></div></div>'
+    + '<div style="height:6px;background:var(--border);border-radius:3px;margin:8px 0 14px;overflow:hidden;"><div style="height:100%;width:' + Math.round((etat.etapeIndex / total) * 100) + '%;background:var(--blue-dark);"></div></div>'
+    // 07/12 (demande d'Alain) : saut direct a un champ, pour corriger un
+    // seul point (ex. apres une reunion de chantier) sans repasser par les
+    // 14 autres -- tout le reste de l'assistant (pre-remplissage,
+    // sauvegarde a chaque changement d'ecran) est inchange.
+    + '<div style="margin-bottom:16px;"><label style="font-size:12px;color:var(--text-light);display:block;margin-bottom:4px;">Aller directement a un champ :</label>'
+    + '<select onchange="assistantDepouillementAllerA(this.value)" style="width:100%;padding:6px;border:1px solid var(--border);border-radius:6px;font-family:inherit;font-size:13px;">'
+    + CHAMPS_ASSISTANT_DEPOUILLEMENT.map(function (c, i) {
+        return '<option value="' + i + '"' + (i === etat.etapeIndex ? ' selected' : '') + '>' + (i + 1) + '. ' + icEscAttr(c.label) + '</option>';
+      }).join('')
+    + '</select></div>'
     + '<h2 style="color:var(--blue-dark);margin-bottom:14px;">' + icEscAttr(champDef.label) + '</h2>';
 
   // [03/12, demande d'Alain] Pour les 8 moyens de mise en commun, on
