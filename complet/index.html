@@ -5612,11 +5612,63 @@ var CHAMPS_ASSISTANT_DEPOUILLEMENT = [
 // de bloc/legende. repererClauseCBT et repererPassagesMultiples
 // (modifies ci-dessus) ne laissent alors plus jamais une fenetre
 // d'extraction franchir un tel saut de paragraphe.
+// 07/12 (correctif n°4, constat du 05/12 : "en-tete/pied de page PDF
+// repete capture comme contenu" -- confirme sur Auray, document SOGED,
+// bloc "EKOS Ingenierie / Ref : AFF2024_076 / Page N sur 41" repete a
+// chaque page) : une ligne COURTE qui revient, a l'identique une fois ses
+// numeros normalises (numero de page, date...), sur au moins la moitie
+// des pages d'un meme document est la signature d'un en-tete/pied de page
+// de mise en page, jamais d'une clause -- une vraie clause redigee ne se
+// repete pas mot pour mot sur la moitie du document. En dessous de 3
+// pages, aucun filtrage (pas assez de pages pour distinguer un vrai motif
+// du hasard sur un document court).
+function _normaliserLignePourRepetition(ligne) {
+  var l = ligne.trim().replace(/\s+/g, ' ');
+  // 07/12 (affine le correctif n°4, trouve en testant des cas fabriques --
+  // voir la discussion avec Alain) : neutraliser TOUS les chiffres ferait
+  // aussi confondre deux titres differents juste numerotes differemment
+  // ("Lot 1" / "Lot 2", "Article 3" / "Article 4"), les traitant a tort
+  // comme un seul et meme en-tete repete et les faisant disparaitre tous
+  // les deux. On ne neutralise les chiffres que pour un numero de
+  // page/date explicite ("Page 37 sur 41", une date jour/mois/annee),
+  // seuls formats ou le numero change reellement d'une page a l'autre
+  // SANS que la ligne change de sens -- jamais pour une ligne numerotee
+  // generique, toujours comparee telle quelle.
+  if (/\bpage\s*[0-9]+\s*(?:sur|\/)\s*[0-9]+\b/i.test(l) || /\b[0-9]{1,2}[\/.\-][0-9]{1,2}[\/.\-][0-9]{2,4}\b/.test(l)) {
+    l = l.replace(/[0-9]+/g, '#');
+  }
+  return l.toLowerCase();
+}
+function _masqueLignesSansEnTetesPiedsDePage(pagesLignesTexte) {
+  var nbPages = pagesLignesTexte.length;
+  if (nbPages < 3) return pagesLignesTexte.map(function (lp) { return lp.map(function () { return true; }); });
+  var occurrencesParPage = {};
+  pagesLignesTexte.forEach(function (lignesPage) {
+    var vues = {};
+    lignesPage.forEach(function (ligne) {
+      var l = (ligne || '').trim();
+      if (!l || l.length > 120) return; // seules les lignes courtes sont candidates en-tete/pied de page
+      var norm = _normaliserLignePourRepetition(l);
+      if (!norm || vues[norm]) return;
+      vues[norm] = true;
+      occurrencesParPage[norm] = (occurrencesParPage[norm] || 0) + 1;
+    });
+  });
+  var seuil = Math.ceil(nbPages / 2);
+  var aRetirer = {};
+  Object.keys(occurrencesParPage).forEach(function (norm) { if (occurrencesParPage[norm] >= seuil) aRetirer[norm] = true; });
+  return pagesLignesTexte.map(function (lignesPage) {
+    return lignesPage.map(function (ligne) {
+      var norm = _normaliserLignePourRepetition((ligne || '').trim());
+      return !(norm && aRetirer[norm]);
+    });
+  });
+}
 async function extrairePdfMiseEnPage(file) {
   var ab = await file.arrayBuffer();
   var pdf = await pdfjsLib.getDocument({ data: ab }).promise;
   var maxPages = Math.min(pdf.numPages, 100);
-  var texteTotal = '';
+  var pagesInfo = [];
   for (var i = 1; i <= maxPages; i++) {
     var page = await pdf.getPage(i);
     var tc = await page.getTextContent();
@@ -5645,15 +5697,32 @@ async function extrairePdfMiseEnPage(file) {
     // 3) a l'interieur de chaque ligne, tri de gauche a droite.
     lignes.forEach(function (l) { l.items.sort(function (a, b) { return a.transform[4] - b.transform[4]; }); });
     var hauteurMoyenne = items.reduce(function (s, it) { return s + (Math.abs(it.transform[3]) || 10); }, 0) / items.length;
-    // 4) reconstruction texte par texte, ligne par ligne.
+    var lignesTexte = lignes.map(function (l) { return l.items.map(function (it) { return it.str; }).join(' '); });
+    pagesInfo.push({ lignes: lignes, hauteurMoyenne: hauteurMoyenne, lignesTexte: lignesTexte });
+  }
+  // 07/12 (correctif n°4, suite) : un seul passage sur TOUTES les pages
+  // deja lues est necessaire pour reperer ce qui se repete -- fait ici,
+  // avant la reconstruction finale du texte page par page.
+  var masques = _masqueLignesSansEnTetesPiedsDePage(pagesInfo.map(function (p) { return p.lignesTexte; }));
+  var texteTotal = '';
+  for (var pIdx = 0; pIdx < pagesInfo.length; pIdx++) {
+    var lignes2 = pagesInfo[pIdx].lignes;
+    var hauteurMoyenne2 = pagesInfo[pIdx].hauteurMoyenne;
+    var masquePage = masques[pIdx];
+    // 4) reconstruction texte par texte, ligne par ligne -- en sautant les
+    // lignes identifiees comme en-tete/pied de page repete (masquePage[k]
+    // === false), sans jamais perturber l'ecart vertical utilise pour
+    // detecter un saut de paragraphe entre les lignes GARDEES.
     var pageTexte = '';
-    for (var k = 0; k < lignes.length; k++) {
-      if (k > 0) {
-        var ecartY = Math.abs(lignes[k].y - lignes[k - 1].y);
-        pageTexte += (ecartY > hauteurMoyenne * 3) ? '\n\n' : '\n';
+    var yDerniereLigneGardee = null;
+    for (var k = 0; k < lignes2.length; k++) {
+      if (!masquePage[k]) continue;
+      if (yDerniereLigneGardee !== null) {
+        var ecartY = Math.abs(lignes2[k].y - yDerniereLigneGardee);
+        pageTexte += (ecartY > hauteurMoyenne2 * 3) ? '\n\n' : '\n';
       }
       var finXPrecedent = null;
-      lignes[k].items.forEach(function (it) {
+      lignes2[k].items.forEach(function (it) {
         var h = Math.abs(it.transform[3]) || 10;
         if (finXPrecedent !== null) {
           var ecartX = it.transform[4] - finXPrecedent;
@@ -5662,6 +5731,7 @@ async function extrairePdfMiseEnPage(file) {
         pageTexte += it.str;
         finXPrecedent = it.transform[4] + (it.width || it.str.length * h * 0.5);
       });
+      yDerniereLigneGardee = lignes2[k].y;
     }
     texteTotal += pageTexte + '\n\n';
   }
