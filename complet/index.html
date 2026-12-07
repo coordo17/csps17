@@ -4877,7 +4877,23 @@ function repererClauseCBT(texte, motsCles) {
       // qu'aucun point ne separe le mot-cle du titre romain detecte.
       var matchSommaireSuite = apresCheck.match(/[IVXLC]{1,4}\s*[\-\u2013\u2014]\s*[A-Z\u00c0-\u00dd\u00c9]/);
       var ressembleSommaireSuite = matchSommaireSuite ? apresCheck.slice(0, matchSommaireSuite.index).indexOf('.') === -1 : false;
-      if (ressembleSommaire || ressembleSommaireSuite) { posDepart = p + mc.length; continue; }
+      // 07/12 (correctif n°3, constat du 05/12 : "titres courts/numerotes
+      // non reconnus comme des titres" -- variante confirmee sur Pont Labbe,
+      // PPSPS - ACEI.pdf, champ Base vie) : un sommaire PPSPS/PGC utilise
+      // souvent une enumeration a lettres ("a) Plan d'acces chantier b) Plan
+      // d'installation de chantier c) Equipements de protection
+      // individuelle...") plutot que la convention CBT en MAJUSCULES/chiffres
+      // romains deja geree ci-dessus -- non reconnue, elle produisait un
+      // extrait fait de fragments de titres de sommaire sans rapport
+      // syntaxique entre eux. On detecte ce motif (au moins 2 lettres
+      // d'enumeration suivies d'un mot capitalise dans la meme fenetre de
+      // controle que les gardes-fous ci-dessus) et on saute a l'occurrence
+      // suivante, exactement comme pour le sommaire CBT. Scope volontairement
+      // limite a repererClauseCBT (le pipeline de l'assistant de
+      // depouillement) : reperePourMotsCles, plus bas dans le fichier, n'est
+      // pas touchee ici.
+      var ressembleSommaireLettres = (apresCheck.match(/\b[a-z]\)\s*[A-Z\u00c0-\u00dd]/g) || []).length >= 2;
+      if (ressembleSommaire || ressembleSommaireSuite || ressembleSommaireLettres) { posDepart = p + mc.length; continue; }
       // 13/11 (bug trouve par Alain sur les plans du chantier Auray, mot-cle
       // "portail") : un plan de masse/PIC a souvent un cartouche (indices de
       // revision "JC E 08/04/2026 Modif du portail...") ou un extrait
