@@ -1244,6 +1244,7 @@
           <input type="file" id="import-vrac-input" webkitdirectory directory multiple style="display:none;" onchange="importerDossierVrac(event)">
           <button type="button" class="btn btn-primary btn-sm" style="margin-left:8px;" onclick="lancerAssistantDepouillement()">&#129517; Assistant de depouillement guide</button>
           <button type="button" class="btn btn-primary btn-sm" style="margin-left:8px;" onclick="relireChantier()">&#128269; Relire le chantier</button>
+          <button type="button" class="btn btn-primary btn-sm" style="margin-left:8px;background:#b45309;" onclick="ouvrirVueEnsemblePGC()" title="Liste tout ce qui reste a trancher avant de generer le PGC (assistant, mise en commun des moyens, categories a-f, lot cloture, phasage) -- chaque ligne ouvre directement l'endroit a corriger.">&#9888;&#65039; Vue d'ensemble PGC</button>
         </div>
         <div id="pieces-section" style="display:none;margin-bottom:20px;">
           <div class="docs-grid" id="pieces-grid" style="margin-top:0;"></div>
@@ -4086,6 +4087,136 @@ function relireChantier() {
 }
 
 // ============================================================================
+// Vue d'ensemble PGC (07/12, demande d'Alain : "il ne doit pas juste
+// indiquer, il doit servir de filet de securite") -- complete "Relire le
+// chantier" ci-dessus (qui compare documents deposes et fiches de faits)
+// avec tout ce qui n'etait verifie nulle part avant de generer le PGC :
+// les 15 champs de l'assistant de depouillement, les 8 moyens de mise en
+// commun, les 6 categories a->f, le lot cloture (PIC point k) et les
+// periodes de phasage sans mesure redigee. Chaque ligne OUVRE DIRECTEMENT
+// l'endroit a corriger (assistant au bon champ, onglet Intervenants
+// scrolle/surligne sur le bon select, ou modale Phasage par periode) --
+// jamais une simple liste a lire, conformement a la demande d'Alain.
+// Rien n'est devine ni corrige a sa place : Alain reste seul decisionnaire,
+// cette vue se contente de reperer ce qui reste a trancher et d'y amener.
+function ouvrirVueEnsemblePGC() {
+  var affaire = currentAffaireObj();
+  if (!affaire) { showToast('Ouvrez une affaire avant de verifier', 'error'); return; }
+  var faits = affaireFaits(affaire);
+  var data = collectFormData();
+  var manques = [];
+
+  // 1) Les 15 champs de l'assistant de depouillement guide.
+  CHAMPS_ASSISTANT_DEPOUILLEMENT.forEach(function (champDef) {
+    var val = (faits[champDef.id] || '').toString().trim();
+    if (val) return;
+    manques.push({
+      categorie: 'Assistant de dépouillement (15 champs)',
+      label: champDef.label,
+      action: 'Renseigner',
+      fn: function () { closeModal(); lancerAssistantDepouillement(champDef.id); }
+    });
+  });
+
+  // 2) Mise en commun des moyens (8 moyens) : statut non renseigne.
+  var mec = data.miseEnCommun || {};
+  MEC_MOYENS.forEach(function (m) {
+    var k = m[0], label = m[1];
+    if (mec[k] && mec[k].statut) return;
+    manques.push({
+      categorie: 'Mise en commun des moyens',
+      label: label,
+      action: 'Renseigner',
+      fn: function () { _vueEnsembleAllerVersChamp('intervenants', 'mec-' + k + '-statut'); }
+    });
+  });
+
+  // 3) Categories a->f (R.4532-44-3deg) : ni mettant ni beneficiant renseigne.
+  (typeof CATEGORIES_RISQUE_LOT !== 'undefined' ? CATEGORIES_RISQUE_LOT : []).forEach(function (c) {
+    var lettre = c[0], label = c[1];
+    var it = (data.categoriesRisque || {})[lettre] || {};
+    if (it.mettant || it.beneficiant) return;
+    manques.push({
+      categorie: 'Entreprise mettant en œuvre / bénéficiant (catégories a→f)',
+      label: label,
+      action: 'Renseigner',
+      fn: function () { _vueEnsembleAllerVersChamp('intervenants', 'cat-' + lettre + '-mettant'); }
+    });
+  });
+
+  // 4) Lot cloture (PIC, point k) : ni provisoire ni definitive renseigne.
+  var clotureLots = data.clotureLots || {};
+  if (!clotureLots.provisoire && !clotureLots.definitive) {
+    manques.push({
+      categorie: 'Plan d\'Installation de Chantier',
+      label: 'Clôture de chantier — lot responsable',
+      action: 'Renseigner',
+      fn: function () { _vueEnsembleAllerVersChamp('intervenants', 'cloture-provisoire-lot'); }
+    });
+  }
+
+  // 5) Periodes de phasage sans mesure redigee -- une suggestion existe deja
+  // (icSuggererMesureCoactivitePeriode), jamais enregistree tant qu'Alain ne
+  // valide pas dans ouvrirPeriodesPlanning() ; rien a signaler si aucun
+  // planning n'a encore ete depose pour ce chantier.
+  recalculerPeriodesPlanning(affaire);
+  var periodesSansMesure = (affaireFaits(affaire).planningPeriodes || []).filter(function (p) { return !p.mesure; });
+  if (periodesSansMesure.length) {
+    manques.push({
+      categorie: 'Phasage et co-activité',
+      label: periodesSansMesure.length + ' période(s) sans mesure rédigée (suggestion déjà disponible)',
+      action: 'Compléter',
+      fn: function () { closeModal(); ouvrirPeriodesPlanning(); }
+    });
+  }
+
+  window._vueEnsembleManques = manques;
+  var html;
+  if (!manques.length) {
+    html = '<p>Rien à signaler : tous les champs de l\'assistant de dépouillement, la mise en commun des moyens, les catégories a→f, le lot clôture et le phasage par période sont renseignés pour cette affaire.</p>'
+      + '<p style="font-size:12px;color:var(--text-light);margin-top:8px;">Pensez aussi à « Relire le chantier » pour vérifier la cohérence entre documents déposés et fiches de faits (amiante, réseaux, planning...), ce que cette vue ne couvre pas.</p>';
+  } else {
+    var parCategorie = {}, ordreCategories = [];
+    manques.forEach(function (m) {
+      if (!parCategorie[m.categorie]) { parCategorie[m.categorie] = []; ordreCategories.push(m.categorie); }
+      parCategorie[m.categorie].push(m);
+    });
+    html = '<p style="margin-bottom:10px;font-size:13px;color:var(--text-light);">' + manques.length + ' point(s) à trancher avant de générer le PGC. Cliquez pour aller directement corriger — rien n\'est présumé à votre place.</p>';
+    ordreCategories.forEach(function (cat) {
+      html += '<p style="margin:14px 0 4px;font-weight:700;color:var(--blue-dark);font-size:13px;">' + icEscAttr(cat) + '</p>';
+      parCategorie[cat].forEach(function (m) {
+        var i = manques.indexOf(m);
+        html += '<div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid var(--border);gap:10px;">'
+          + '<div>' + icEscAttr(m.label) + '</div>'
+          + '<button type="button" class="btn btn-primary btn-sm" onclick="window._vueEnsembleManques[' + i + '].fn()">' + icEscAttr(m.action) + '</button>'
+          + '</div>';
+      });
+    });
+  }
+  openDocModal('Vue d\'ensemble PGC', html, null, null);
+}
+// Ferme la vue d'ensemble, bascule sur l'onglet vise, puis scrolle et
+// surligne temporairement le champ concerne -- c'est ce qui fait de la vue
+// d'ensemble un filet de securite (on atterrit directement dessus) et non
+// une simple liste a lire. rafraichirListesLotsMiseEnCommun() recharge les
+// options de lot au cas ou l'onglet n'a pas ete rouvert depuis un ajout
+// d'entreprise.
+function _vueEnsembleAllerVersChamp(tab, idChamp) {
+  closeModal();
+  switchTabDirect(tab);
+  rafraichirListesLotsMiseEnCommun();
+  setTimeout(function () {
+    var el = document.getElementById(idChamp);
+    if (!el) return;
+    el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    el.focus();
+    var prevOutline = el.style.outline;
+    el.style.outline = '3px solid #f59e0b';
+    setTimeout(function () { el.style.outline = prevOutline; }, 2500);
+  }, 50);
+}
+
+// ============================================================================
 // Faits inspection commune prealable (31/10) : saisie manuelle au depot
 // d'une ICR (IC signee), ou a la demande via le bouton "Inspection commune
 // prealable". Ecrit dans affaire.faits.inspectionPrealable, qui alimente
@@ -6141,7 +6272,13 @@ async function collecterTousCandidatsAssistant(affaire, onProgress) {
 // ---------------------------------------------------------------------
 var _assistantDepouillementEtat = null;
 
-async function lancerAssistantDepouillement() {
+// 07/12 (demande d'Alain, Vue d'ensemble PGC : "il doit servir de filet de
+// securite", pas juste indiquer) -- champIdCible optionnel : saute
+// directement sur ce champ une fois la lecture des documents terminee,
+// au lieu de demarrer a l'etape 0. Comportement normal (etapeIndex: 0)
+// inchange si champIdCible est omis (bouton "Assistant de depouillement
+// guide" existant).
+async function lancerAssistantDepouillement(champIdCible) {
   var affaire = currentAffaireObj();
   if (!affaire) { showToast("Ouvrez une affaire avant de lancer l'assistant", 'error'); return; }
   var overlay = document.createElement('div');
@@ -6200,6 +6337,10 @@ async function lancerAssistantDepouillement() {
       reponses: reponses,
       reponsesLots: reponsesLots
     };
+    if (champIdCible) {
+      var idxCible = CHAMPS_ASSISTANT_DEPOUILLEMENT.findIndex(function (c) { return c.id === champIdCible; });
+      if (idxCible >= 0) _assistantDepouillementEtat.etapeIndex = idxCible;
+    }
     afficherEcranAssistantDepouillement();
   } catch (err) {
     if (overlay.parentNode) overlay.parentNode.removeChild(overlay);
