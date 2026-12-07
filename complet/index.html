@@ -5038,13 +5038,36 @@ function repererClauseCBT(texte, motsCles) {
     // une simple majuscule de debut de phrase normale.
     var reTitre = /\s{2,}(?:[IVXLC]{1,4}|[0-9]{1,2})\s*[\-–.°)]\s*[A-ZÀ-ÝÉ]{2,}/;
     var reFinPhrase = /[.;]\s+(?=[A-ZÀ-ÝÉ0-9])/;
+    // 07/12 (bug trouve par Alain, Pont Labbe, champs Base vie/Dechets/Site en
+    // exploitation : passages polluant un AUTRE champ) : un tableau de cases
+    // a cocher scanne en OCR (IC, PGC) enchaine plusieurs rubriques sans
+    // aucune ponctuation ("Base de vie / vestiaires / sanitaires Oui) Non
+    // Zone de stockage materiaux Oui Non Zone de gestion des dechets...") --
+    // ni reTitre ni reFinPhrase ne s'y declenchent, et le repli brut de 320
+    // caracteres (fixe le 09/11, avant que cette detection existe) deborde
+    // alors largement sur les rubriques voisines du meme tableau. Plutot que
+    // de raccourcir ce repli au hasard (risque de tronquer en plein milieu
+    // une vraie clause longue mais bien redigee, sans ponctuation interne),
+    // on detecte la signature propre a ce type de tableau : la reponse
+    // Oui/Non qui suit toujours de pres le nom (court) d'une rubrique. Des
+    // qu'un tel marqueur apparait a moins de 90 caracteres du mot-cle, on
+    // s'arrete juste apres lui (fin de la reponse a NOTRE rubrique, avant le
+    // nom de la rubrique suivante) -- sans risque sur une clause normale, qui
+    // ne contient quasiment jamais "Oui" ou "Non" isoles si pres d'un mot-cle
+    // de ce type.
+    var reCaseACocher = /\b(?:Oui|Non)\)?\s*(?:\/\s*)?(?:Oui|Non)?\b/;
     var mTitre = apresMotCle.match(reTitre);
     var finRel;
     if (mTitre) {
       finRel = mTitre.index;
     } else {
-      var mPhrase = apresMotCle.match(reFinPhrase);
-      finRel = mPhrase ? mPhrase.index + 1 : Math.min(apresMotCle.length, 320);
+      var mCase = apresMotCle.match(reCaseACocher);
+      if (mCase && mCase.index <= 90) {
+        finRel = mCase.index + mCase[0].length;
+      } else {
+        var mPhrase = apresMotCle.match(reFinPhrase);
+        finRel = mPhrase ? mPhrase.index + 1 : Math.min(apresMotCle.length, 320);
+      }
     }
     var finAbs = relPos + finRel;
     var extrait = brut.slice(0, finAbs).replace(/\s+/g, ' ').trim();
@@ -5990,12 +6013,54 @@ function collecterCandidatsChamp(textesDocuments, champDef) {
   return candidats;
 }
 
+// 07/12 (bug trouve par Alain, Pont Labbe : "du texte hors-sujet apparait
+// sous le mauvais champ", confirme sur Base vie/Dechets/Site en
+// exploitation/TGBT) : un tableau de cases a cocher scanne en OCR (IC, PGC)
+// enumere plusieurs rubriques dans une seule zone de texte continue -- la
+// fenetre de repererClauseCBT (resserree ci-dessus mais jamais nulle) peut
+// donc rester a cheval entre deux rubriques. Plutot que de deviner une regle
+// d'extraction parfaite (impossible sans repere de mise en page fiable sur
+// de l'OCR), on ajoute un signal complementaire, simple et sans risque de
+// perte : apres coup, on verifie si le texte retenu pour UN champ contient
+// aussi un mot-cle propre a un AUTRE champ -- signe que ce passage parle
+// vraisemblablement de plusieurs rubriques a la fois. Comme pour OCR degrade
+// et Fragment possible, ce signal n'empeche jamais de choisir ce candidat ;
+// il previent juste de verifier plus attentivement. Chevauchement attendu et
+// accepte entre champs reellement voisins (ex : "coffret de comptage
+// chantier" figure a la fois dans Energie provisoire et dans Mise en commun
+// - Installation electrique, vocabulaire partage par des champs qui
+// concernent legitimement le meme sujet) -- rien d'anormal a signaler
+// egalement ce cas-la, Alain reste seul juge.
+function _marquerCandidatsMultiSujets(candidatsParChamp) {
+  var motsParChamp = {};
+  CHAMPS_ASSISTANT_DEPOUILLEMENT.forEach(function (cd) {
+    motsParChamp[cd.id] = cd.mots().map(function (m) { return m.toLowerCase(); });
+  });
+  Object.keys(candidatsParChamp).forEach(function (champId) {
+    candidatsParChamp[champId].forEach(function (c) {
+      var texteMin = c.texte.toLowerCase();
+      var autreLabel = null;
+      for (var i = 0; i < CHAMPS_ASSISTANT_DEPOUILLEMENT.length; i++) {
+        var autreChamp = CHAMPS_ASSISTANT_DEPOUILLEMENT[i];
+        if (autreChamp.id === champId) continue;
+        var motsAutre = motsParChamp[autreChamp.id];
+        for (var j = 0; j < motsAutre.length; j++) {
+          if (texteMin.indexOf(motsAutre[j]) !== -1) { autreLabel = autreChamp.label; break; }
+        }
+        if (autreLabel) break;
+      }
+      c.multiSujetSuspect = !!autreLabel;
+      c.multiSujetAutreChamp = autreLabel;
+    });
+  });
+}
 async function collecterTousCandidatsAssistant(affaire, onProgress) {
   var textesDocuments = await extraireTextesTousDocuments(affaire, onProgress);
   var candidatsParChamp = {};
   CHAMPS_ASSISTANT_DEPOUILLEMENT.forEach(function (champDef) {
     candidatsParChamp[champDef.id] = collecterCandidatsChamp(textesDocuments, champDef);
   });
+  _marquerCandidatsMultiSujets(candidatsParChamp);
   var nbDocumentsTotal = (affaire.rjc || []).filter(function (e) { return e.fichierPath || e.fichierData; }).length;
   return { candidatsParChamp: candidatsParChamp, nbDocumentsLus: textesDocuments.length, nbDocumentsTotal: nbDocumentsTotal };
 }
@@ -6235,9 +6300,18 @@ function afficherEcranAssistantDepouillement() {
           var badgeFragment = c.fragmentSuspect
             ? '<span style="display:inline-block;margin-left:8px;padding:1px 7px;border-radius:10px;background:var(--grey);color:var(--text-light);font-size:11px;font-weight:600;white-space:nowrap;" title="Ce texte ressemble a un fragment de tableau, de legende de plan ou de sommaire extrait hors de son ordre visuel (mots juxtaposes sans phrase) : a comparer au document original avant de le retenir.">&#9888; Fragment possible (tableau/legende)</span>'
             : '';
+          // 07/12 (bug trouve par Alain, Pont Labbe : du texte hors-sujet
+          // sous le mauvais champ) : badge distinct quand ce passage
+          // contient aussi un mot-cle propre a un AUTRE champ de
+          // l'assistant -- signe qu'il parle vraisemblablement de
+          // plusieurs rubriques a la fois (tableau de cases a cocher
+          // scanne, par ex.). N'empeche jamais de le choisir.
+          var badgeMultiSujet = c.multiSujetSuspect
+            ? '<span style="display:inline-block;margin-left:8px;padding:1px 7px;border-radius:10px;background:#e6ddfa;color:#5b3ea8;font-size:11px;font-weight:600;white-space:nowrap;" title="Ce passage contient aussi un terme propre a un autre champ (' + icEscAttr(c.multiSujetAutreChamp || '') + ') : il parle peut-etre de plusieurs rubriques a la fois (ex. tableau de cases a cocher) -- verifiez qu\'il concerne bien ce champ-ci avant de le retenir.">&#9888; Passage multi-rubriques</span>'
+            : '';
           return '<label for="' + idc + '" style="display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid ' + (c.ocrDegrade ? 'var(--orange-dark)' : 'var(--border)') + ';border-radius:8px;margin-bottom:8px;cursor:pointer;background:var(--blue-xl);">'
             + inputHtml
-            + '<span style="font-size:13px;"><strong>' + icEscAttr(c.sources.join(', ')) + '</strong>' + badgeOcr + badgeFragment + '<br>' + icEscAttr(c.texte) + '</span></label>';
+            + '<span style="font-size:13px;"><strong>' + icEscAttr(c.sources.join(', ')) + '</strong>' + badgeOcr + badgeFragment + badgeMultiSujet + '<br>' + icEscAttr(c.texte) + '</span></label>';
         }).join('')
       + '</div>';
   }
