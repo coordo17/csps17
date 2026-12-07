@@ -4999,37 +4999,31 @@ function repererClauseCBT(texte, motsCles) {
       }
       relPos = pos - debut;
     }
-    // 09/11 (bug trouve par Alain, 1ere FIC produite CSPS-2026-0001) : une
-    // fenetre fixe de 320 caracteres apres le mot-cle deborde souvent sur
-    // la section suivante du document (numero de page isole, titre en
-    // chiffres romains "III -- NETTOYAGE DU CHANTIER...") et produisait un
-    // extrait illisible, concatene tel quel dans les Observations du CSPS
-    // (§12). On cherche maintenant la fin de la phrase (point/point-virgule
-    // suivi d'une majuscule ou d'un chiffre) ou un repere de titre, a
-    // l'interieur d'une fenetre large de garde-fou (600 car. max), et on
-    // s'arrete la plutot que d'aller jusqu'au bout de la fenetre.
+    // 07/12 (demande d'Alain, suite a la succession de correctifs sur "ou
+    // s'arrete la clause" -- fin de phrase, case a cocher, saut de page...
+    // -- tous pour la meme question au fond) : on ARRETE d'essayer de
+    // deviner finement la fin exacte de la clause. A la place, l'assistant
+    // propose desormais le CHAPITRE COMPLET (du mot-cle jusqu'au PROCHAIN
+    // titre de section, qui reste le repere le plus fiable qu'on ait), et
+    // c'est Alain qui coupe lui-meme l'exces dans la zone de texte deja
+    // modifiable avant de valider. Ca elimine d'un coup toute la famille de
+    // bugs "la clause continue mais on s'est arrete trop tot" (et son
+    // oppose, un reste de rubrique voisine happe par erreur) -- applique a
+    // tous les champs de l'assistant de depouillement.
     // 02/12 (demande d'Alain, legende de plan illisible) : si une coupure de
     // paragraphe (double saut de ligne) se trouve entre "debut" et le
     // mot-cle, on resserre "debut" juste apres -- on ne remonte jamais dans
-    // un bloc/legende precedent sans rapport. Sans effet sur le texte
-    // standard (jamais de "\n\n" en dehors de l'extraction mise en page).
+    // un bloc/legende precedent sans rapport. Toujours utile : c'est une
+    // question de DEBUT de citation, pas de fin de chapitre.
     var coupureAvantCBT = texte.lastIndexOf('\n\n', pos);
     if (coupureAvantCBT !== -1 && coupureAvantCBT >= debut) { debut = coupureAvantCBT + 2; relPos = pos - debut; }
-    var finGarde = Math.min(texte.length, pos + 600);
-    var coupureApresCBT = texte.indexOf('\n\n', pos);
-    if (coupureApresCBT !== -1 && coupureApresCBT < finGarde) finGarde = coupureApresCBT;
+    // Plafond large : un simple garde-fou anti-derive si aucun titre de
+    // section suivant n'est trouve (document sans structure claire) --
+    // jamais une limite normale comme l'etait le repli a 320 caracteres.
+    var PLAFOND_CHAPITRE = 2500;
+    var finGarde = Math.min(texte.length, pos + PLAFOND_CHAPITRE);
     var brut = texte.slice(debut, finGarde);
     var apresMotCle = brut.slice(relPos);
-    // 27/11 (bug trouve par Alain sur le CBT VRD de Pont l'Abbe) : le
-    // garde-fou du 09/11 s'arretait au premier point de phrase rencontre,
-    // meme quand la vraie clause tient sur PLUSIEURS phrases avant le
-    // prochain titre (ex : "...de l'avancement des travaux. Si besoin
-    // etait, le maitre d'oeuvre pourra faire intervenir une entreprise de
-    // son choix..." -- la 2e phrase, pourtant partie de la meme clause,
-    // etait coupee). On cherche d'abord un repere de titre (bien plus fiable
-    // comme fin de clause qu'une simple ponctuation) dans toute la fenetre
-    // de garde ; on ne retombe sur l'arret "fin de phrase" que si aucun
-    // titre n'est trouve dans cette fenetre.
     // Le repere de titre n'est pas toujours precede d'un saut de ligne :
     // un titre peut suivre la fin de phrase precedente sur la MEME page
     // (items pdf.js joints par un simple espace, pas de \n sauf entre
@@ -5037,38 +5031,8 @@ function repererClauseCBT(texte, motsCles) {
     // moins 2 lettres majuscules a la suite pour ne pas confondre avec
     // une simple majuscule de debut de phrase normale.
     var reTitre = /\s{2,}(?:[IVXLC]{1,4}|[0-9]{1,2})\s*[\-–.°)]\s*[A-ZÀ-ÝÉ]{2,}/;
-    var reFinPhrase = /[.;]\s+(?=[A-ZÀ-ÝÉ0-9])/;
-    // 07/12 (bug trouve par Alain, Pont Labbe, champs Base vie/Dechets/Site en
-    // exploitation : passages polluant un AUTRE champ) : un tableau de cases
-    // a cocher scanne en OCR (IC, PGC) enchaine plusieurs rubriques sans
-    // aucune ponctuation ("Base de vie / vestiaires / sanitaires Oui) Non
-    // Zone de stockage materiaux Oui Non Zone de gestion des dechets...") --
-    // ni reTitre ni reFinPhrase ne s'y declenchent, et le repli brut de 320
-    // caracteres (fixe le 09/11, avant que cette detection existe) deborde
-    // alors largement sur les rubriques voisines du meme tableau. Plutot que
-    // de raccourcir ce repli au hasard (risque de tronquer en plein milieu
-    // une vraie clause longue mais bien redigee, sans ponctuation interne),
-    // on detecte la signature propre a ce type de tableau : la reponse
-    // Oui/Non qui suit toujours de pres le nom (court) d'une rubrique. Des
-    // qu'un tel marqueur apparait a moins de 90 caracteres du mot-cle, on
-    // s'arrete juste apres lui (fin de la reponse a NOTRE rubrique, avant le
-    // nom de la rubrique suivante) -- sans risque sur une clause normale, qui
-    // ne contient quasiment jamais "Oui" ou "Non" isoles si pres d'un mot-cle
-    // de ce type.
-    var reCaseACocher = /\b(?:Oui|Non)\)?\s*(?:\/\s*)?(?:Oui|Non)?\b/;
     var mTitre = apresMotCle.match(reTitre);
-    var finRel;
-    if (mTitre) {
-      finRel = mTitre.index;
-    } else {
-      var mCase = apresMotCle.match(reCaseACocher);
-      if (mCase && mCase.index <= 90) {
-        finRel = mCase.index + mCase[0].length;
-      } else {
-        var mPhrase = apresMotCle.match(reFinPhrase);
-        finRel = mPhrase ? mPhrase.index + 1 : Math.min(apresMotCle.length, 320);
-      }
-    }
+    var finRel = mTitre ? mTitre.index : apresMotCle.length;
     var finAbs = relPos + finRel;
     var extrait = brut.slice(0, finAbs).replace(/\s+/g, ' ').trim();
     extrait = collapserRepetitionsInternesCBT(extrait);
