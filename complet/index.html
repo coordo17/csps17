@@ -5502,7 +5502,14 @@ var CHAMPS_ASSISTANT_DEPOUILLEMENT = [
   // quel que soit le chantier (art. R4228 et s. du Code du travail).
   { id: 'base_vie', label: 'Base vie / installations de chantier', mots: function () { return CBT_BASEVIE_MOTS; }, multi: false, placeholder: "Ex : Vestiaires, sanitaires et refectoire mis en place des le demarrage.",
     suggestionsVide: [
-      { ref: 'Obligations base vie (effectif/mixite, art. R4228-1 et s. du Code du travail)', texte: "Les installations communes (vestiaires, réfectoire, sanitaires) sont mises en place dès le démarrage du chantier et pour toute la durée du chantier, dimensionnées selon l'effectif prévisionnel [à préciser] et pouvant évoluer selon la courbe des effectifs. Si du personnel féminin est présent sur le chantier, il dispose de vestiaires et sanitaires indépendants et munis d'un système de fermeture, conformément aux articles R4228-1 et suivants du Code du travail. L'ensemble des cantonnements est chauffé, éclairé et dispose de prises de courant." }
+      { ref: 'Obligations base vie (effectif/mixite, art. R4228-1 et s. du Code du travail)', texte: "Les installations communes (vestiaires, réfectoire, sanitaires) sont mises en place dès le démarrage du chantier et pour toute la durée du chantier, dimensionnées selon l'effectif prévisionnel [à préciser] et pouvant évoluer selon la courbe des effectifs. Si du personnel féminin est présent sur le chantier, il dispose de vestiaires et sanitaires indépendants et munis d'un système de fermeture, conformément aux articles R4228-1 et suivants du Code du travail. L'ensemble des cantonnements est chauffé, éclairé et dispose de prises de courant." },
+      // 07/12 (demande d'Alain, audit comparatif Chalonnes vs PGC de Fred sur
+      // Saint-Mars-la-Briere) : deux points de detail que Fred ecrit en toutes
+      // lettres et que les CBT seuls ne couvrent pas -- l'interdiction des WC
+      // chimiques et la separation stricte vestiaires/refectoires (distincte
+      // de la separation hommes/femmes, deja couverte par la suggestion
+      // ci-dessus). Suggestion separee, cochable independamment.
+      { ref: 'Separation des locaux et WC chimiques (mesure PGC type, cf. PGC conception Saint-Mars-la-Briere)', texte: "Les vestiaires et le réfectoire sont des locaux distincts, sans communication directe entre eux. Les WC chimiques sont strictement interdits sur le chantier." }
     ] },
   // 07/12 (demande d'Alain, meme comparatif) : le CBT dit souvent QUI
   // evacue les dechets, mais jamais ce qui se passe en cas de
@@ -11881,8 +11888,13 @@ function corpsSalubriteNatif(entreprises){
   parasBV.push({ text: 'La base-vie est dimensionnée en conséquence et peut évoluer en fonction de la courbe des effectifs.', b: true });
   parasBV.push({ text: 'L\'ensemble des installations communes est chauffé, éclairé et équipé de prises de courant.' });
   var mettantBV = 'À définir avant la consultation des entreprises';
+  // 07/12 (demande d'Alain, audit comparatif Chalonnes vs PGC de Fred sur
+  // Saint-Mars-la-Briere) : Fred distingue la frequence d'entretien entre
+  // refectoire/vestiaires (1 fois par semaine) et sanitaires (1 fois par
+  // jour, plus sollicites) -- CSPS17 ne disait qu'"une fois par semaine au
+  // minimum" sans cette distinction.
   var parasEntretienBV = [
-    { text: 'Un nettoyage des locaux est assuré par une entreprise extérieure, à raison d\'une fois par semaine au minimum.' },
+    { text: 'Un nettoyage des locaux est assuré par une entreprise extérieure, à raison d\'au moins une fois par semaine pour le réfectoire et les vestiaires, et d\'au moins une fois par jour pour les sanitaires.' },
     { text: 'Aucun repliement d\'installations provisoires ne peut intervenir sans mise en place d\'une installation équivalente.' }
   ];
   b += wTable(['Mesures de prévention','Sujétions du coordonnateur à respecter par les entreprises','Entreprise mettant en œuvre','Entreprise(s) bénéficiant'], [
