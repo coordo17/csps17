@@ -5508,7 +5508,17 @@ var CHAMPS_ASSISTANT_DEPOUILLEMENT = [
     suggestionsVide: [
       { ref: 'Controle d\'acces (Carte BTP, art. L.8291-1 et s. du Code du travail)', texte: "Seules les personnes autorisées peuvent pénétrer sur le chantier : entreprises titulaires d'un marché de travaux, leurs sous-traitants ayant reçu l'agrément du maître d'ouvrage, et tout travailleur indépendant ayant visé le PGC et réalisé l'inspection commune préalable à son intervention. Conformément aux articles L.8291-1 et suivants du Code du travail, la carte d'identification professionnelle du BTP (carte BTP) est exigée pour toute personne employée sur le chantier, y compris les intérimaires et les salariés en contrat à durée déterminée." }
     ] },
-  { id: 'cloture', label: 'Cloture du chantier', mots: function () { return CBT_CLOTURE_MOTS.concat(PLANS_CLOTURE_MOTS); }, multi: false, placeholder: "Ex : Mise en place d'une cloture de chantier jusqu'a la fin des travaux de VRD." },
+  { id: 'cloture', label: 'Cloture du chantier', mots: function () { return CBT_CLOTURE_MOTS.concat(PLANS_CLOTURE_MOTS); }, multi: false, placeholder: "Ex : Mise en place d'une cloture de chantier jusqu'a la fin des travaux de VRD.",
+    // 07/12 (demande d'Alain, rappel de l'exercice Auray point 35) : les CBT
+    // ne couvrent souvent la cloture QUE pour la duree de leur propre lot
+    // (ex. CBT VRD : "jusqu'a la fin des travaux de VRD"), sans jamais
+    // garantir la continuite entre lots successifs (demolition -> cloture
+    // provisoire -> cloture definitive). Cette suggestion est volontairement
+    // generique (pas de nom de lot) : a completer/adapter par Alain selon
+    // les lots reels du chantier avant de la retenir.
+    suggestionsVide: [
+      { ref: 'Continuite de la cloture entre lots successifs (mesure PGC type, cf. exercice Auray pt.35)', texte: "La fermeture du site est maintenue en permanence, sans interruption, du début à la fin du chantier : chaque lot assurant une clôture (provisoire ou définitive) prend le relais du précédent avant que celui-ci ne soit retiré. Une réunion de coordination entre les lots concernés précède chaque relais, pour garantir qu'aucune période du chantier ne reste sans clôture." }
+    ] },
   { id: 'base_vie', label: 'Base vie / installations de chantier', mots: function () { return CBT_BASEVIE_MOTS; }, multi: false, placeholder: "Ex : Vestiaires, sanitaires et refectoire mis en place des le demarrage." },
   { id: 'dechets', label: 'Gestion des dechets', mots: function () { return CBT_DECHETS_MOTS; }, multi: false, placeholder: "Ex : Chaque entreprise evacue a ses frais ses propres dechets.", catRisqueLettre: 'd' },
   { id: 'exploitation', label: 'Site en exploitation / plan de prevention', mots: function () { return CBT_EXPLOITATION_MOTS; }, multi: false, placeholder: "Ex : Agence ouverte pendant les travaux, clients/chariots prioritaires.",
@@ -6197,14 +6207,24 @@ function assistantDepouillementUtiliserSuggestion() {
   var etat = _assistantDepouillementEtat;
   var champDef = CHAMPS_ASSISTANT_DEPOUILLEMENT[etat.etapeIndex];
   if (!champDef || !champDef.suggestionsVide || !champDef.suggestionsVide.length || champDef.multi) return;
-  var textesChoisis = [];
+  var zone = document.getElementById('assistant-depouillement-texte');
+  if (!zone) return;
+  // 07/12 (demande d'Alain) : AJOUTE a la suite du texte deja present
+  // (ex : candidat CBT retenu pour le lot en cours) au lieu de l'ecraser,
+  // pour permettre de composer "clause du CBT" + "mesure type" avant
+  // d'adapter le tout au cas du chantier. On evite juste le doublon si le
+  // texte de la suggestion est deja present (ex : clic suivant sur Suivant
+  // puis retour en arriere sur ce champ).
+  var texteActuel = zone.value || '';
+  var ajouts = [];
   champDef.suggestionsVide.forEach(function (item, i) {
     var caseACocher = document.getElementById('sugg-item-' + i);
-    if (caseACocher && caseACocher.checked) textesChoisis.push(item.texte);
+    if (caseACocher && caseACocher.checked && texteActuel.indexOf(item.texte) === -1) {
+      ajouts.push(item.texte);
+    }
   });
-  if (!textesChoisis.length) return;
-  var zone = document.getElementById('assistant-depouillement-texte');
-  if (zone) zone.value = textesChoisis.join(' ');
+  if (!ajouts.length) return;
+  zone.value = (texteActuel.trim() ? texteActuel.trim() + ' ' : '') + ajouts.join(' ');
 }
 
 function assistantDepouillementChoisirCandidat(indexCandidat) {
@@ -6289,17 +6309,6 @@ function afficherEcranAssistantDepouillement() {
 
   if (!candidats.length) {
     html += '<p style="color:var(--text-light);font-size:13px;margin-bottom:12px;">Aucun passage repere automatiquement dans les documents pour ce champ — a completer a la main si besoin, ou laisser vide.</p>';
-    if (champDef.suggestionsVide && champDef.suggestionsVide.length) {
-      html += '<div style="padding:10px 12px;border:1px dashed var(--border);border-radius:8px;margin-bottom:16px;background:#fffbe6;">'
-        + '<p style="font-size:12px;color:var(--text-light);margin:0 0 8px;"><strong>Suggestions (base legale)</strong> — cochez les articles a retenir (aucun, un, plusieurs), rien n\'est choisi a votre place :</p>'
-        + champDef.suggestionsVide.map(function (item, i) {
-            return '<label for="sugg-item-' + i + '" style="display:flex;gap:8px;align-items:flex-start;padding:6px 0;cursor:pointer;">'
-              + '<input type="checkbox" id="sugg-item-' + i + '">'
-              + '<span style="font-size:13px;"><strong>' + icEscAttr(item.ref) + '</strong><br>' + icEscAttr(item.texte) + '</span></label>';
-          }).join('')
-        + '<div style="margin-top:8px;"><button type="button" class="btn btn-outline btn-sm" onclick="assistantDepouillementUtiliserSuggestion()">Utiliser la selection comme point de depart</button></div>'
-        + '</div>';
-    }
   } else {
     html += '<p style="color:var(--text-light);font-size:13px;margin-bottom:10px;">Passages reperes dans les documents (a verifier, rien n\'est choisi a votre place) :</p>'
       + '<div style="margin-bottom:16px;">'
@@ -6340,6 +6349,26 @@ function afficherEcranAssistantDepouillement() {
             + inputHtml
             + '<span style="font-size:13px;"><strong>' + icEscAttr(c.sources.join(', ')) + '</strong>' + badgeOcr + badgeFragment + badgeMultiSujet + '<br>' + icEscAttr(c.texte) + '</span></label>';
         }).join('')
+      + '</div>';
+  }
+
+  // 07/12 (demande d'Alain, suite exercice Auray cloture pt.35) : avant ces
+  // suggestions n'apparaissaient QUE quand aucun passage CBT n'etait trouve,
+  // et le bouton ECRASAIT le texte retenu. Desormais visibles dans tous les
+  // cas (y compris avec un candidat CBT deja choisi) et AJOUTEES a la suite
+  // du texte deja present -- usage prevu : retenir la clause du CBT pour ce
+  // qui concerne le lot en cours, puis completer avec cette mesure type pour
+  // couvrir la continuite/les textes que le CBT seul ne couvre pas, le tout
+  // modifiable/adaptable au cas du chantier avant validation.
+  if (champDef.suggestionsVide && champDef.suggestionsVide.length) {
+    html += '<div style="padding:10px 12px;border:1px dashed var(--border);border-radius:8px;margin-bottom:16px;background:#fffbe6;">'
+      + '<p style="font-size:12px;color:var(--text-light);margin:0 0 8px;"><strong>Suggestions pretes a l\'emploi</strong> — cochez celles a retenir (aucune, une, plusieurs), elles s\'ajoutent au texte deja retenu ci-dessous ; rien n\'est choisi a votre place :</p>'
+      + champDef.suggestionsVide.map(function (item, i) {
+          return '<label for="sugg-item-' + i + '" style="display:flex;gap:8px;align-items:flex-start;padding:6px 0;cursor:pointer;">'
+            + '<input type="checkbox" id="sugg-item-' + i + '">'
+            + '<span style="font-size:13px;"><strong>' + icEscAttr(item.ref) + '</strong><br>' + icEscAttr(item.texte) + '</span></label>';
+        }).join('')
+      + '<div style="margin-top:8px;"><button type="button" class="btn btn-outline btn-sm" onclick="assistantDepouillementUtiliserSuggestion()">Ajouter la selection au texte retenu</button></div>'
       + '</div>';
   }
 
