@@ -4796,7 +4796,20 @@ var MEC_ECHAFAUDAGE_MOTS = ['echafaudage commun', 'échafaudage commun', 'echafa
 var MEC_GRUE_MOTS = ['grue commune', 'grue a tour commune', 'grue à tour commune', 'grue mutualisee', 'grue mutualisée', 'grue partagee', 'grue partagée', 'pas de grue a tour', 'pas de grue à tour', 'grue a tour prevue', 'grue à tour prévue', 'grue mise en commun', 'levage par grue mobile', 'aucune grue a tour'];
 var MEC_LEVAGEVERTICAL_MOTS = ['monte-materiaux commun', 'monte-matériaux commun', 'ascenseur de chantier commun', 'monte-charge commun', 'levage vertical mutualise', 'levage vertical mutualisé', 'monte-materiaux mutualise', 'monte-matériaux mutualisé', 'monte-materiaux partage', 'monte-matériaux partagé'];
 var MEC_MANUTENTIONHORIZONTALE_MOTS = ['manutention horizontale commune', 'manutention horizontale mutualisee', 'manutention horizontale mutualisée', 'engin de manutention commun', 'chariot elevateur commun', 'chariot élévateur commun', 'manutention horizontale partagee', 'manutention horizontale partagée'];
-var MEC_INSTALLATIONELECTRIQUE_MOTS = ['tgbt commun', 'comptage commun', 'coffret electrique commun', 'coffret électrique commun', 'armoire electrique commune', 'armoire électrique commune', 'installation electrique commune', 'installation électrique commune', 'alimentation electrique commune', 'alimentation électrique commune', 'installation electrique mutualisee', 'installation électrique mutualisée', 'coffret de comptage chantier', 'coffret de comptage de chantier', 'coffret de prises pour le chantier', 'coffret de prises chantier', 'tarif bleu', 'kva triphase', 'kva triphasé', 'kva triphases', 'kva triphasés', 'installations de chantier'];
+// 07/12 (correctif n°6, Bug 4 de la synthese du 05/12 : "contamination
+// croisee entre champs" -- confirme a Auray, champ "Installation
+// electrique provisoire TGBT" remontant des candidats generiques
+// "installations de chantier" sans rapport avec l'electricite) : le
+// dernier terme de cette liste, "installations de chantier", n'a rien
+// de specifique a l'electricite -- il matche n'importe quel paragraphe
+// general (cloture, base vie, acces) des qu'aucun des 21 autres termes,
+// eux tous explicitement electriques (TGBT, coffret, armoire, comptage,
+// tarif bleu, kVA triphase...), n'est present dans le document. Retire
+// sans remplacement : quand aucun terme electrique n'est trouve, le
+// champ retombe sur "Aucun passage repere" + suggestions legales
+// pre-redigees -- comportement deja juge correct pour les autres champs
+// mec_* ("rien n'est devine", cf. synthese du 05/12).
+var MEC_INSTALLATIONELECTRIQUE_MOTS = ['tgbt commun', 'comptage commun', 'coffret electrique commun', 'coffret électrique commun', 'armoire electrique commune', 'armoire électrique commune', 'installation electrique commune', 'installation électrique commune', 'alimentation electrique commune', 'alimentation électrique commune', 'installation electrique mutualisee', 'installation électrique mutualisée', 'coffret de comptage chantier', 'coffret de comptage de chantier', 'coffret de prises pour le chantier', 'coffret de prises chantier', 'tarif bleu', 'kva triphase', 'kva triphasé', 'kva triphases', 'kva triphasés'];
 var MEC_ECLAIRAGE_MOTS = ['eclairage commun', 'éclairage commun', 'eclairage de chantier commun', 'éclairage de chantier commun', 'eclairage mutualise', 'éclairage mutualisé', 'eclairage partage', 'éclairage partagé'];
 var MEC_ESPACECONFINE_MOTS = ['espace confine commun', 'espace confiné commun', 'ventilation commune', 'ventilation mutualisee', 'ventilation mutualisée', 'espaces confines communs', 'espaces confinés communs'];
 var MEC_EAU_MOTS = ['alimentation en eau commune', "point d'eau commun", 'raccordement eau commun', "reseau d'eau commun", "réseau d'eau commun", 'alimentation en eau mutualisee', 'alimentation en eau mutualisée', "ensemble sanitaire avec", "point d'eau", 'point d eau', 'wc, lavabo'];
