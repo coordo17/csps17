@@ -9068,8 +9068,24 @@ function renderDocsGrid() {
     // le destinataire ou le motif, questions que seul le Module Terrain
     // posait. On ouvre maintenant le meme formulaire que le Module Terrain,
     // en pop-up par-dessus la page Documents (genererDepuisDocuments).
+    // 07/12 (demande d'Alain : "generer les PGC" et "mise a jour du PGC"
+    // sont deux actions differentes) : genererPGCNatif(ref) ne lit jamais
+    // aucun fichier lui-meme -- il compile uniquement les fiches de faits
+    // deja enregistrees (affaireFaits), donc le bouton "Generer" existant
+    // ne regarde deja jamais un PGC depose, quel qu'il soit. Ce qui
+    // manquait : un moyen explicite de FAIRE AVANCER ces fiches de faits
+    // en tenant compte des CBT/PGC pas encore lus, sans repasser par
+    // l'onglet Chantier -- bouton "Mise a jour du PGC", qui reutilise tel
+    // quel relireTousDocumentsCBT() (deja existant, inchange : lit tout CBT
+    // ET PGC pas encore marque comme lu, fusionne, ouvre la fiche de
+    // validation habituelle pour qu'Alain verifie avant d'enregistrer).
+    // Scope volontairement limite a PGCR/PGC3R : HARMOP utilise aussi
+    // genNatif mais n'a aucun rapport avec la lecture CBT/PGC.
+    var btnMajPGC = (doc.ref === 'PGCR' || doc.ref === 'PGC3R')
+      ? '<button class="btn btn-outline btn-sm" onclick="relireTousDocumentsCBT()" title="Relit les CBT et PGC deposes pas encore pris en compte (fusionne avec les fiches de faits existantes, a valider avant enregistrement), sans regenerer le document">&#8635; Mise à jour du PGC</button>'
+      : '';
     var actionsGeneration = doc.genNatif ?
-      '<button class="btn btn-primary btn-sm" onclick="' + doc.genNatif + '(\'' + doc.ref + '\')">Generer</button>' + btnTelecharger
+      '<button class="btn btn-primary btn-sm" onclick="' + doc.genNatif + '(\'' + doc.ref + '\')">' + ((doc.ref === 'PGCR' || doc.ref === 'PGC3R') ? 'Générer les PGC' : 'Generer') + '</button>' + btnMajPGC + btnTelecharger
       : doc.externeSeul ? '' :
       DOCS_AVEC_FORMULAIRE_TERRAIN.includes(doc.ref) ?
       '<button class="btn btn-primary btn-sm" onclick="genererDepuisDocuments(\'' + doc.ref + '\')">Generer</button>'
