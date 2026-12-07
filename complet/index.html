@@ -5849,6 +5849,31 @@ function _similariteJaccard(motsA, motsB) {
   return tailleMin ? inter / tailleMin : 0;
 }
 var SEUIL_SIMILITUDE_CANDIDATS = 0.6;
+// 07/12 (bug trouve par Alain en conditions reelles, Auray, champ dechets --
+// candidat unique cumulant 17 sources completement differentes : tous les
+// CBT de lot, le PPSPS, le PGC ET le SOGED (EKOS) fusionnes ensemble, le
+// texte retenu n'etant que l'intitule du SOGED, "Schema d'Organisation de la
+// Gestion et de l'Elimination des Dechets de chantier") : l'indice de
+// RECOUVREMENT du 02/12 (intersection / plus PETIT des deux ensembles) vaut
+// 1.0 des qu'un petit ensemble de mots est entierement contenu dans un plus
+// grand -- or un intitule de document court et generique ("Schema
+// d'Organisation...") est presque toujours un SOUS-ENSEMBLE de n'importe
+// quelle clause de CBT qui s'y refere par son nom complet (pattern courant :
+// chaque CBT de lot renvoie au SOGED commun au lieu de redetailler sa propre
+// gestion des dechets). Resultat : ce court intitule se fusionnait avec
+// CHAQUE clause de CBT qui le cite, les "avalant" toutes l'une apres l'autre
+// (etant le texte le plus court, il etait systematiquement retenu comme
+// texte final) -- perdant ainsi la clause reellement specifique a chaque
+// lot. On exige desormais, EN PLUS du seuil de similarite, que le plus
+// PETIT des deux ensembles de mots significatifs compte au moins
+// SEUIL_MOTS_MIN_FUSION mots : un intitule de quelques mots ne peut plus a
+// lui seul agir comme "aimant" universel. Verifie sur des cas fabriques :
+// l'intitule SOGED ne fusionne plus avec aucune clause de CBT qui le cite
+// (meme a similarite 1.0), alors que le cas d'origine du 02/12 (meme
+// legende de plan, fenetre de cotation plus longue/courte) continue de
+// fusionner normalement (les deux textes y sont des phrases completes, pas
+// de simples intitules).
+var SEUIL_MOTS_MIN_FUSION = 10;
 // 07/12 (correctif n°5, Bug 3 de la synthese du 05/12 : "texte de
 // tableau/legende/sommaire scrambled" -- confirme sur 4/4 chantiers :
 // Auray/dechets, St-Mars/dechets, Pont Labbe/cloture+stockages) : un
@@ -5927,8 +5952,10 @@ function _ajouterCandidatAvecFusion(candidats, index, texteBrut, nomDoc, ocrDegr
   }
   var motsNouveau = _motsSignificatifsPourSimilitude(texte);
   for (var i = 0; i < candidats.length; i++) {
-    var sim = _similariteJaccard(motsNouveau, _motsSignificatifsPourSimilitude(candidats[i].texte));
-    if (sim >= SEUIL_SIMILITUDE_CANDIDATS) {
+    var motsExistant = _motsSignificatifsPourSimilitude(candidats[i].texte);
+    var sim = _similariteJaccard(motsNouveau, motsExistant);
+    var tailleMinFusion = Math.min(motsNouveau.length, motsExistant.length);
+    if (sim >= SEUIL_SIMILITUDE_CANDIDATS && tailleMinFusion >= SEUIL_MOTS_MIN_FUSION) {
       // Meme information repetee : on garde le texte le plus court (moins
       // de bruit de cotation autour de la meme legende/clause), on cumule
       // les sources.
