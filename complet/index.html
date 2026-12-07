@@ -5836,6 +5836,70 @@ function _similariteJaccard(motsA, motsB) {
   return tailleMin ? inter / tailleMin : 0;
 }
 var SEUIL_SIMILITUDE_CANDIDATS = 0.6;
+// 07/12 (correctif n°5, Bug 3 de la synthese du 05/12 : "texte de
+// tableau/legende/sommaire scrambled" -- confirme sur 4/4 chantiers :
+// Auray/dechets, St-Mars/dechets, Pont Labbe/cloture+stockages) : un
+// tableau, une legende de plan, ou un sommaire extrait hors de son ordre
+// visuel colonne/ligne produit une suite de mots techniques juxtaposes
+// sans syntaxe -- jamais une phrase redigee. Plutot que de deviner une
+// regle unique, un score cumule plusieurs signes convergents (verifies
+// sur des cas fabriques a partir des 3 exemples reels documentes dans la
+// synthese, et sur des cas de controle de vraies clauses redigees) :
+// quasi aucun mot-outil francais (le/la/de/et/est/dans/avec/sur...) sur
+// un fragment assez long pour en contenir si c'etait une phrase ; forte
+// proportion de mots entierement en MAJUSCULES (etiquettes de legende,
+// hors sigle isole genre "SPS") ; forte proportion de tokens contenant un
+// chiffre (cotations de plan, numeros de lot) ; forte densite de
+// ponctuation de liste/tableau. Comme pour le correctif n°2 (OCR degrade),
+// ce signal ne retire JAMAIS un candidat du pool -- il l'affiche avec un
+// avertissement, l'utilisateur reste seul juge.
+var MOTS_OUTILS_FR_FRAGMENT = [
+  'le', 'la', 'les', 'de', 'du', 'des', 'et', 'est', 'sont', 'dans',
+  'pour', 'avec', 'sur', 'que', 'qui', 'un', 'une', 'au', 'aux', 'en',
+  'par', 'se', 'ce', 'cette', 'ces', 'son', 'sa', 'ses', 'leur', 'leurs',
+  'a', 'ou', 'plus', 'sans', 'il', 'elle', 'ne', 'pas', 'tout', 'tous',
+  'toute', 'toutes', 'doit', 'doivent', 'etre', 'ete', 'sera', 'seront'
+];
+var ENSEMBLE_MOTS_OUTILS_FR_FRAGMENT = {};
+MOTS_OUTILS_FR_FRAGMENT.forEach(function (m) { ENSEMBLE_MOTS_OUTILS_FR_FRAGMENT[m] = true; });
+function _normaliserMotPourOutilFragment(m) {
+  return m.toLowerCase()
+    .replace(/[àâä]/g, 'a').replace(/[éèêë]/g, 'e').replace(/[îï]/g, 'i')
+    .replace(/[ôö]/g, 'o').replace(/[ùûü]/g, 'u').replace(/ç/g, 'c')
+    .replace(/[^a-z0-9]/g, '');
+}
+var SEUIL_FRAGMENT_SUSPECT = 3;
+function estFragmentSuspect(texte) {
+  var brut = (texte || '').trim();
+  if (!brut) return false;
+  var tokens = brut.split(/\s+/).filter(Boolean);
+  var nbMots = tokens.length;
+  if (nbMots < 6) return false; // trop court pour juger de maniere fiable
+  var nbMotsOutils = 0, nbTokensAvecChiffre = 0, nbTokensToutMajuscules = 0;
+  tokens.forEach(function (t) {
+    if (ENSEMBLE_MOTS_OUTILS_FR_FRAGMENT[_normaliserMotPourOutilFragment(t)]) nbMotsOutils++;
+    if (/[0-9]/.test(t)) nbTokensAvecChiffre++;
+    var lettresSeules = t.replace(/[^A-Za-zÀ-ÿ]/g, '');
+    if (lettresSeules.length >= 3 && lettresSeules === lettresSeules.toUpperCase() && lettresSeules !== lettresSeules.toLowerCase()) {
+      nbTokensToutMajuscules++;
+    }
+  });
+  var ratioMotsOutils = nbMotsOutils / nbMots;
+  var ratioChiffres = nbTokensAvecChiffre / nbMots;
+  var ratioMajuscules = nbTokensToutMajuscules / nbMots;
+  var densitePonctuation = ((brut.match(/[,;()\/]/g) || []).length) / nbMots;
+  var score = 0;
+  if (ratioMotsOutils < 0.08) score += 2;
+  else if (ratioMotsOutils < 0.15) score += 1;
+  if (nbMots >= 15 && ratioMotsOutils < 0.08) score += 1;
+  if (ratioChiffres >= 0.2) score += 2;
+  else if (ratioChiffres >= 0.1) score += 1;
+  if (ratioMajuscules >= 0.25) score += 2;
+  else if (ratioMajuscules >= 0.15) score += 1;
+  if (densitePonctuation >= 0.35) score += 2;
+  else if (densitePonctuation >= 0.2) score += 1;
+  return score >= SEUIL_FRAGMENT_SUSPECT;
+}
 function _ajouterCandidatAvecFusion(candidats, index, texteBrut, nomDoc, ocrDegrade) {
   var texte = texteBrut.trim();
   if (!texte) return;
@@ -5858,12 +5922,17 @@ function _ajouterCandidatAvecFusion(candidats, index, texteBrut, nomDoc, ocrDegr
       if (texte.length < candidats[i].texte.length) candidats[i].texte = texte;
       if (candidats[i].sources.indexOf(nomDoc) === -1) candidats[i].sources.push(nomDoc);
       if (ocrDegrade) candidats[i].ocrDegrade = true;
+      // 07/12 (correctif n°5) : le texte retenu a pu changer ci-dessus,
+      // le signal de fragment suspect est recalcule sur le texte final
+      // (contrairement a ocrDegrade, c'est un signal de contenu, pas de
+      // provenance -- il doit suivre le texte, pas rester fige).
+      candidats[i].fragmentSuspect = estFragmentSuspect(candidats[i].texte);
       index[cle] = i;
       return;
     }
   }
   index[cle] = candidats.length;
-  candidats.push({ texte: texte, sources: [nomDoc], ocrDegrade: !!ocrDegrade });
+  candidats.push({ texte: texte, sources: [nomDoc], ocrDegrade: !!ocrDegrade, fragmentSuspect: estFragmentSuspect(texte) });
 }
 function collecterCandidatsChamp(textesDocuments, champDef) {
   var mots = champDef.mots();
@@ -6119,9 +6188,16 @@ function afficherEcranAssistantDepouillement() {
           var badgeOcr = c.ocrDegrade
             ? '<span style="display:inline-block;margin-left:8px;padding:1px 7px;border-radius:10px;background:var(--orange);color:var(--orange-dark);font-size:11px;font-weight:600;white-space:nowrap;" title="Texte issu de l\'OCR local (Tesseract) : qualite non garantie, a verifier contre le document original avant de retenir ce texte.">&#9888; OCR a verifier</span>'
             : '';
+          // 07/12 (correctif n°5) : badge distinct (gris, pas orange, pour
+          // ne pas le confondre avec l'avertissement OCR) quand le texte
+          // ressemble a un fragment de tableau/legende/sommaire extrait
+          // hors de son ordre visuel -- n'empeche jamais de le choisir.
+          var badgeFragment = c.fragmentSuspect
+            ? '<span style="display:inline-block;margin-left:8px;padding:1px 7px;border-radius:10px;background:var(--grey);color:var(--text-light);font-size:11px;font-weight:600;white-space:nowrap;" title="Ce texte ressemble a un fragment de tableau, de legende de plan ou de sommaire extrait hors de son ordre visuel (mots juxtaposes sans phrase) : a comparer au document original avant de le retenir.">&#9888; Fragment possible (tableau/legende)</span>'
+            : '';
           return '<label for="' + idc + '" style="display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid ' + (c.ocrDegrade ? 'var(--orange-dark)' : 'var(--border)') + ';border-radius:8px;margin-bottom:8px;cursor:pointer;background:var(--blue-xl);">'
             + inputHtml
-            + '<span style="font-size:13px;"><strong>' + icEscAttr(c.sources.join(', ')) + '</strong>' + badgeOcr + '<br>' + icEscAttr(c.texte) + '</span></label>';
+            + '<span style="font-size:13px;"><strong>' + icEscAttr(c.sources.join(', ')) + '</strong>' + badgeOcr + badgeFragment + '<br>' + icEscAttr(c.texte) + '</span></label>';
         }).join('')
       + '</div>';
   }
