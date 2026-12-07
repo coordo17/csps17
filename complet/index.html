@@ -5691,8 +5691,12 @@ async function extraireTextesTousDocuments(affaire, onProgress) {
       if (/^csps17_/i.test(nomFichier.trim())) continue;
       var file = new File([blob], nomFichier, { type: e.fichierType || blob.type || '' });
       var texte = await _extraireTextePourAssistant(file);
+      // 07/12 (correctif n°2) : lu juste apres l'await, avant tout autre
+      // appel a extraireTexteFichier (boucle sequentielle, jamais en
+      // parallele) -- voir definition du drapeau plus haut.
+      var ocrDegrade = _dernierTexteViaOcrLocalDegrade;
       if (texte && texte.replace(/\s/g, '').length >= 30) {
-        textes.push({ nom: nomFichier, texte: texte, entryId: e.id });
+        textes.push({ nom: nomFichier, texte: texte, entryId: e.id, ocrDegrade: ocrDegrade });
       }
     } catch (err) {
       // Document non lisible : ignore pour l'assistant seulement.
@@ -5746,12 +5750,16 @@ function _similariteJaccard(motsA, motsB) {
   return tailleMin ? inter / tailleMin : 0;
 }
 var SEUIL_SIMILITUDE_CANDIDATS = 0.6;
-function _ajouterCandidatAvecFusion(candidats, index, texteBrut, nomDoc) {
+function _ajouterCandidatAvecFusion(candidats, index, texteBrut, nomDoc, ocrDegrade) {
   var texte = texteBrut.trim();
   if (!texte) return;
   var cle = texte.toLowerCase();
   if (index[cle] !== undefined) {
     if (candidats[index[cle]].sources.indexOf(nomDoc) === -1) candidats[index[cle]].sources.push(nomDoc);
+    // 07/12 (correctif n°2) : si une AUTRE source de ce meme passage vient
+    // aussi d'un OCR local degrade, le signal reste visible (on ne l'efface
+    // jamais une fois pose).
+    if (ocrDegrade) candidats[index[cle]].ocrDegrade = true;
     return;
   }
   var motsNouveau = _motsSignificatifsPourSimilitude(texte);
@@ -5763,12 +5771,13 @@ function _ajouterCandidatAvecFusion(candidats, index, texteBrut, nomDoc) {
       // les sources.
       if (texte.length < candidats[i].texte.length) candidats[i].texte = texte;
       if (candidats[i].sources.indexOf(nomDoc) === -1) candidats[i].sources.push(nomDoc);
+      if (ocrDegrade) candidats[i].ocrDegrade = true;
       index[cle] = i;
       return;
     }
   }
   index[cle] = candidats.length;
-  candidats.push({ texte: texte, sources: [nomDoc] });
+  candidats.push({ texte: texte, sources: [nomDoc], ocrDegrade: !!ocrDegrade });
 }
 function collecterCandidatsChamp(textesDocuments, champDef) {
   var mots = champDef.mots();
@@ -5777,10 +5786,10 @@ function collecterCandidatsChamp(textesDocuments, champDef) {
   textesDocuments.forEach(function (doc) {
     if (champDef.multi) {
       var passages = repererPassagesMultiples(doc.texte, mots, 8) || [];
-      passages.forEach(function (p) { _ajouterCandidatAvecFusion(candidats, index, p, doc.nom); });
+      passages.forEach(function (p) { _ajouterCandidatAvecFusion(candidats, index, p, doc.nom, doc.ocrDegrade); });
     } else {
       var p2 = repererClauseCBT(doc.texte, mots);
-      if (p2) _ajouterCandidatAvecFusion(candidats, index, p2, doc.nom);
+      if (p2) _ajouterCandidatAvecFusion(candidats, index, p2, doc.nom, doc.ocrDegrade);
     }
   });
   return candidats;
@@ -6015,9 +6024,18 @@ function afficherEcranAssistantDepouillement() {
           var inputHtml = champDef.multi
             ? '<input type="checkbox" id="' + idc + '" ' + checked + ' onchange="assistantDepouillementToggleCandidatMulti(' + i + ', this.checked)">'
             : '<input type="radio" name="assistant-cand" id="' + idc + '" ' + checked + ' onclick="assistantDepouillementChoisirCandidat(' + i + ')">';
-          return '<label for="' + idc + '" style="display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--border);border-radius:8px;margin-bottom:8px;cursor:pointer;background:var(--blue-xl);">'
+          // 07/12 (correctif n°2, constat du 05/12 : "texte d'OCR corrompu
+          // presente sans signal de fiabilite degradee") -- badge visuel
+          // quand ce candidat (ou une de ses sources fusionnees) vient du
+          // repli OCR local Tesseract, seul repli dont la verification live
+          // a confirme des extraits parfois illisibles. N'empeche jamais de
+          // choisir ce candidat, previent juste de verifier avant.
+          var badgeOcr = c.ocrDegrade
+            ? '<span style="display:inline-block;margin-left:8px;padding:1px 7px;border-radius:10px;background:var(--orange);color:var(--orange-dark);font-size:11px;font-weight:600;white-space:nowrap;" title="Texte issu de l\'OCR local (Tesseract) : qualite non garantie, a verifier contre le document original avant de retenir ce texte.">&#9888; OCR a verifier</span>'
+            : '';
+          return '<label for="' + idc + '" style="display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid ' + (c.ocrDegrade ? 'var(--orange-dark)' : 'var(--border)') + ';border-radius:8px;margin-bottom:8px;cursor:pointer;background:var(--blue-xl);">'
             + inputHtml
-            + '<span style="font-size:13px;"><strong>' + icEscAttr(c.sources.join(', ')) + '</strong><br>' + icEscAttr(c.texte) + '</span></label>';
+            + '<span style="font-size:13px;"><strong>' + icEscAttr(c.sources.join(', ')) + '</strong>' + badgeOcr + '<br>' + icEscAttr(c.texte) + '</span></label>';
         }).join('')
       + '</div>';
   }
@@ -8082,7 +8100,19 @@ function corrigeMotsCoupesParEspaceParasite(texte) {
   });
 }
 
+// 07/12 (correctif n°2, constat du 05/12 : "texte d'OCR corrompu presente
+// sans signal de fiabilite degradee") -- extraireTexteFichier() est appelee
+// partout dans l'appli et renvoie toujours une simple chaine (ne pas changer
+// sa signature, trop de points d'appel). On memorise donc a part, via ce
+// drapeau remis a zero a chaque appel, si LE DERNIER texte renvoye vient du
+// repli Tesseract local (le seul dont notre verification live du 05/12 a
+// confirme des extraits illisibles/charabia -- l'OCR serveur, lui, n'a pas
+// montre ce symptome). Lu juste apres l'await par l'appelant qui en a besoin
+// (extraireTextesTousDocuments, assistant de depouillement) : sans risque de
+// melange, les appels s'enchainent ici en sequence (jamais en parallele).
+var _dernierTexteViaOcrLocalDegrade = false;
 async function extraireTexteFichier(file) {
+  _dernierTexteViaOcrLocalDegrade = false;
   var nom = (file.name || '').toLowerCase();
   if (nom.endsWith('.pdf')) {
     var ab = await file.arrayBuffer();
@@ -8116,7 +8146,7 @@ async function extraireTexteFichier(file) {
             ocr += ((ores.data && ores.data.text) ? ores.data.text : '') + '\n';
           } catch (eOcr) { /* page en erreur : on garde les autres */ }
         }
-        if (ocr.replace(/\s/g, '').length >= 30) t = ocr;
+        if (ocr.replace(/\s/g, '').length >= 30) { t = ocr; _dernierTexteViaOcrLocalDegrade = true; }
       }
     }
     return corrigeMotsCoupesParEspaceParasite(t);
