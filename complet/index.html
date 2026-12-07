@@ -5469,8 +5469,17 @@ var CHAMPS_ASSISTANT_DEPOUILLEMENT = [
   // chantier" exploitable). Alain adapte ou complete avant d'enregistrer,
   // rien n'est choisi a sa place.
   { id: 'acces', label: 'Acces au chantier', mots: function () { return PLANS_ACCES_MOTS; }, multi: false, placeholder: "Ex : Acces chantier par la voie communale, portail cote cour.",
+    // 07/12 (demande d'Alain, suite au comparatif avec le PGC de conception
+    // de Fred sur Pont Labbe) : le controle d'acces (ci-dessous) ne dit rien
+    // de l'ITINERAIRE physique d'acces -- Fred l'avait rajoute a la main
+    // ("Acces au site : depuis les voies interieures existantes. Respect des
+    // sens de circulation du site en exploitation."), un point que les CBT
+    // seuls ne couvrent pas non plus. Ajoute comme suggestion separee
+    // (cochable independamment du controle d'acces) : generique, Alain
+    // complete avec la voie/portail reels du chantier.
     suggestionsVide: [
-      { ref: 'Controle d\'acces (Carte BTP, art. L.8291-1 et s. du Code du travail)', texte: "Seules les personnes autorisées peuvent pénétrer sur le chantier : entreprises titulaires d'un marché de travaux, leurs sous-traitants ayant reçu l'agrément du maître d'ouvrage, et tout travailleur indépendant ayant visé le PGC et réalisé l'inspection commune préalable à son intervention. Conformément aux articles L.8291-1 et suivants du Code du travail, la carte d'identification professionnelle du BTP (carte BTP) est exigée pour toute personne employée sur le chantier, y compris les intérimaires et les salariés en contrat à durée déterminée." }
+      { ref: 'Controle d\'acces (Carte BTP, art. L.8291-1 et s. du Code du travail)', texte: "Seules les personnes autorisées peuvent pénétrer sur le chantier : entreprises titulaires d'un marché de travaux, leurs sous-traitants ayant reçu l'agrément du maître d'ouvrage, et tout travailleur indépendant ayant visé le PGC et réalisé l'inspection commune préalable à son intervention. Conformément aux articles L.8291-1 et suivants du Code du travail, la carte d'identification professionnelle du BTP (carte BTP) est exigée pour toute personne employée sur le chantier, y compris les intérimaires et les salariés en contrat à durée déterminée." },
+      { ref: 'Itineraire d\'acces (mesure PGC type, cf. PGC conception Pont Labbe)', texte: "L'accès au chantier se fait depuis [voie/portail à préciser], en respectant le sens de circulation défini pour le site [en exploitation, le cas échéant]. Le maître d'ouvrage, le maître d'œuvre et le coordonnateur SPS peuvent interdire l'entrée du chantier à toute personne en contravention avec la réglementation en vigueur." }
     ] },
   { id: 'cloture', label: 'Cloture du chantier', mots: function () { return CBT_CLOTURE_MOTS.concat(PLANS_CLOTURE_MOTS); }, multi: false, placeholder: "Ex : Mise en place d'une cloture de chantier jusqu'a la fin des travaux de VRD.",
     // 07/12 (demande d'Alain, rappel de l'exercice Auray point 35) : les CBT
@@ -5483,12 +5492,39 @@ var CHAMPS_ASSISTANT_DEPOUILLEMENT = [
     suggestionsVide: [
       { ref: 'Continuite de la cloture entre lots successifs (mesure PGC type, cf. exercice Auray pt.35)', texte: "La fermeture du site est maintenue en permanence, sans interruption, du début à la fin du chantier : chaque lot assurant une clôture (provisoire ou définitive) prend le relais du précédent avant que celui-ci ne soit retiré. Une réunion de coordination entre les lots concernés précède chaque relais, pour garantir qu'aucune période du chantier ne reste sans clôture." }
     ] },
-  { id: 'base_vie', label: 'Base vie / installations de chantier', mots: function () { return CBT_BASEVIE_MOTS; }, multi: false, placeholder: "Ex : Vestiaires, sanitaires et refectoire mis en place des le demarrage." },
-  { id: 'dechets', label: 'Gestion des dechets', mots: function () { return CBT_DECHETS_MOTS; }, multi: false, placeholder: "Ex : Chaque entreprise evacue a ses frais ses propres dechets.", catRisqueLettre: 'd' },
+  // 07/12 (demande d'Alain, comparatif PGC conception de Fred sur Pont
+  // Labbe) : les CBT seuls donnent souvent la liste du materiel de la base
+  // vie (vestiaires, sanitaires...) mais jamais l'effectif previsionnel ni
+  // les obligations reglementaires (locaux distincts pour le personnel
+  // feminin, chauffage/eclairage des cantonnements) -- un CSPS de
+  // conception les ajoute a la main. Suggestion volontairement generique
+  // (effectif a adapter), les obligations elles-memes restant valables
+  // quel que soit le chantier (art. R4228 et s. du Code du travail).
+  { id: 'base_vie', label: 'Base vie / installations de chantier', mots: function () { return CBT_BASEVIE_MOTS; }, multi: false, placeholder: "Ex : Vestiaires, sanitaires et refectoire mis en place des le demarrage.",
+    suggestionsVide: [
+      { ref: 'Obligations base vie (effectif/mixite, art. R4228-1 et s. du Code du travail)', texte: "Les installations communes (vestiaires, réfectoire, sanitaires) sont mises en place dès le démarrage du chantier et pour toute la durée du chantier, dimensionnées selon l'effectif prévisionnel [à préciser] et pouvant évoluer selon la courbe des effectifs. Si du personnel féminin est présent sur le chantier, il dispose de vestiaires et sanitaires indépendants et munis d'un système de fermeture, conformément aux articles R4228-1 et suivants du Code du travail. L'ensemble des cantonnements est chauffé, éclairé et dispose de prises de courant." }
+    ] },
+  // 07/12 (demande d'Alain, meme comparatif) : le CBT dit souvent QUI
+  // evacue les dechets, mais jamais ce qui se passe en cas de
+  // non-respect -- Fred y avait ajoute le mecanisme de sanction via le
+  // compte prorata (mise en demeure, nettoyage aux frais de l'entreprise
+  // defaillante). Suggestion generique : ne s'applique que si le chantier
+  // a effectivement un compte prorata constitue (pas systematique).
+  { id: 'dechets', label: 'Gestion des dechets', mots: function () { return CBT_DECHETS_MOTS; }, multi: false, placeholder: "Ex : Chaque entreprise evacue a ses frais ses propres dechets.", catRisqueLettre: 'd',
+    suggestionsVide: [
+      { ref: 'Sanction en cas de non-respect (mesure PGC type, si compte prorata constitue)', texte: "En cas de non-respect des règles de nettoyage et d'évacuation des déchets, et après mise en demeure restée sans effet, le gestionnaire du compte prorata fait procéder au nettoyage aux frais de l'entreprise défaillante, sur accord de la maîtrise d'œuvre et d'ouvrage." }
+    ] },
+  // 07/12 (demande d'Alain, meme comparatif) : le CBT decrit les mesures de
+  // circulation/vitesse sur un site en exploitation, mais pas l'obligation
+  // formelle de FAIRE SIGNER un plan de prevention au chef d'etablissement
+  // (art. R4512-7 et s. du Code du travail, cas d'une entreprise exterieure
+  // intervenant dans un etablissement en activite) -- point que Fred avait
+  // ajoute et que les CBT seuls ne couvrent pas.
   { id: 'exploitation', label: 'Site en exploitation / plan de prevention', mots: function () { return CBT_EXPLOITATION_MOTS; }, multi: false, placeholder: "Ex : Agence ouverte pendant les travaux, clients/chariots prioritaires.",
     suggestionsVide: [
       { ref: 'Art. R4323-54 du Code du travail', texte: "Conformément à l'article R4323-54 du Code du travail, la vitesse des engins et véhicules est adaptée lorsque des travaux sont exécutés pendant leur déplacement." },
-      { ref: 'Art. R4532-14 du Code du travail', texte: "Conformément à l'article R4532-14 du Code du travail, les voies de circulation que pourront emprunter les travailleurs, véhicules et engins sont définies sur le chantier ; à défaut d'autre indication, la vitesse y est limitée à 10 km/h, réduite à l'allure du pas à proximité des zones de croisement avec les piétons, des accès et des zones de stockage." }
+      { ref: 'Art. R4532-14 du Code du travail', texte: "Conformément à l'article R4532-14 du Code du travail, les voies de circulation que pourront emprunter les travailleurs, véhicules et engins sont définies sur le chantier ; à défaut d'autre indication, la vitesse y est limitée à 10 km/h, réduite à l'allure du pas à proximité des zones de croisement avec les piétons, des accès et des zones de stockage." },
+      { ref: 'Plan de prevention (etablissement en activite, art. R4512-6 et R4512-7 du Code du travail)', texte: "Conformément à l'article R4512-6 du Code du travail, un plan de prévention est arrêté d'un commun accord entre l'entreprise utilisatrice et chaque entreprise intervenante avant le début des travaux, dès lors qu'un risque d'interférence existe entre leurs activités, installations et matériels. Ce plan est établi par écrit, conformément à l'article R4512-7 du Code du travail, si l'opération atteint 400 heures de travail prévisibles sur douze mois ou relève de travaux dangereux au sens de cet article." }
     ] },
   { id: 'energie', label: 'Energie provisoire', mots: function () { return CBT_ENERGIE_MOTS; }, multi: false, placeholder: "Ex : Coffret provisoire fourni par le lot electricite." },
   { id: 'stockages', label: 'Stockages', mots: function () { return CBT_STOCKAGE_SITE_MOTS; }, multi: false, placeholder: "Ex : Zone de stockage delimitee cote cour.", catRisqueLettre: 'c',
