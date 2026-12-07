@@ -1115,6 +1115,29 @@
         </div>
 
         <div class="form-card">
+          <div class="form-card-header">&#128230; Clôture de chantier — lot responsable (PGC PIC, point k)</div>
+          <div class="form-card-body">
+            <!-- 07/12 (demande d'Alain, comparatif avec le PGC de Fred sur Saint-Mars-la-Briere :
+                 Fred nomme le lot qui pose la cloture dans son PIC, CSPS17 restait generique) --
+                 meme principe que mettant/beneficiant des moyens mis en commun ci-dessus, mais
+                 pour le lot qui pose la cloture -- utilise uniquement dans le Plan d'Installation
+                 de Chantier (point k ci-dessous). Laisse sur "Non renseigne" si pas encore
+                 attribue : le PIC reste alors generique, comme avant, jamais une reponse inventee. -->
+            <div class="organismes-note">Si connu, indiquez le lot qui pose la clôture de chantier (provisoire) et, si différent, celui qui pose la clôture définitive. Laissez sur "Non renseigné" si pas encore attribué.</div>
+            <table style="width:100%;border-collapse:collapse;font-size:12.5px;margin-top:6px;">
+              <thead><tr style="text-align:left;color:var(--text-light);">
+                <th style="padding:4px 6px;width:50%;">Clôture provisoire (chantier)</th>
+                <th style="padding:4px 6px;width:50%;">Clôture définitive (si différente)</th>
+              </tr></thead>
+              <tbody><tr>
+                <td style="padding:4px 6px;"><select id="cloture-provisoire-lot" style="width:100%;padding:4px;border:1px solid var(--border);border-radius:4px;font-size:12px;"></select></td>
+                <td style="padding:4px 6px;"><select id="cloture-definitive-lot" style="width:100%;padding:4px;border:1px solid var(--border);border-radius:4px;font-size:12px;"></select></td>
+              </tr></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="form-card">
           <div class="form-card-header" style="display:flex;justify-content:space-between;align-items:center;">&#128203; Entreprise mettant en &oelig;uvre / beneficiant par categorie (PGC &sect;3 a&#8594;f)<button type="button" class="btn btn-outline btn-sm" onclick="rafraichirListesLotsMiseEnCommun()" title="Recharge la liste des lots dans les menus ci-dessous, si vous venez d'ajouter ou de modifier une entreprise sans recharger la page">&#128260; Rafraichir les lots</button></div>
           <div class="form-card-body">
             <div class="organismes-note">Pour chaque categorie de mesures de coordination (R.4532-44-3&deg;), indiquez le lot qui met en &oelig;uvre la mesure et le(s) lot(s) qui en beneficient. Laissez sur "Non renseigne" si ce n'est pas encore attribue : la cellule correspondante reste "---" dans le PGC genere, comme avant, jamais une reponse inventee.</div>
@@ -2381,6 +2404,7 @@ function collectFormData() {
     entreprises: entreprises,
     miseEnCommun: collecterMiseEnCommun(),
     categoriesRisque: collecterCategoriesRisqueLot(),
+    clotureLots: collecterClotureLot(),
     savedAt: new Date().toISOString(),
   };
 }
@@ -2924,6 +2948,7 @@ function loadAffaire(id) {
   icApresChargementEntreprises(a.entreprises);
   restaurerMiseEnCommun(a.miseEnCommun);
   restaurerCategoriesRisqueLot(a.categoriesRisque);
+  restaurerClotureLot(a.clotureLots);
   afficherReperesMiseEnCommun(affaireFaits(a));
   if (typeof afficherReperesCategoriesRisque === 'function') afficherReperesCategoriesRisque(affaireFaits(a));
   document.getElementById('gen-progress').classList.remove('show');
@@ -10878,6 +10903,27 @@ function rafraichirListesLotsMiseEnCommun() {
     var elM = document.getElementById('cat-'+lettre+'-mettant'); if (elM) _remplirSelectLotMEC(elM, elM.value);
     var elB = document.getElementById('cat-'+lettre+'-benef'); if (elB) _remplirSelectLotMEC(elB, elB.value);
   });
+  // [07/12, suite] Meme rafraichissement pour les 2 selects de lot cloture.
+  var elCP = document.getElementById('cloture-provisoire-lot'); if (elCP) _remplirSelectLotMEC(elCP, elCP.value);
+  var elCD = document.getElementById('cloture-definitive-lot'); if (elCD) _remplirSelectLotMEC(elCD, elCD.value);
+}
+// [07/12, demande d'Alain, reduction de l'ecart "tableau element -> lot"
+// releve dans l'audit comparatif Chalonnes vs PGC de Fred] Memes principes
+// que collecterMiseEnCommun/restaurerMiseEnCommun, mais pour le seul lot
+// responsable de la cloture (provisoire / definitive si differente) --
+// utilise uniquement dans le Plan d'Installation de Chantier (PGC S2,
+// point k), jamais invente si non renseigne.
+function collecterClotureLot() {
+  var elP = document.getElementById('cloture-provisoire-lot');
+  var elD = document.getElementById('cloture-definitive-lot');
+  var provisoire = elP ? elP.value : '', definitive = elD ? elD.value : '';
+  if (!provisoire && !definitive) return {};
+  return { provisoire: provisoire, definitive: definitive };
+}
+function restaurerClotureLot(cl) {
+  cl = cl || {};
+  _remplirSelectLotMEC(document.getElementById('cloture-provisoire-lot'), cl.provisoire || '');
+  _remplirSelectLotMEC(document.getElementById('cloture-definitive-lot'), cl.definitive || '');
 }
 function restaurerMiseEnCommun(mec) {
   mec = mec || {};
@@ -12481,30 +12527,53 @@ function genererPGCNatif(ref){
     // Plan d'Installation de Chantier (PIC) -- [30/11, demande d'Alain,
     // conformite au PGC de Fred St-Mars] texte reglementaire fixe, toujours
     // rendu comme la VRD prealable plus haut, independant des donnees
-    // saisies. Checklist a->o reprise quasi mot pour mot du PGC de Fred,
-    // generique (pas de numero de lot specifique, contrairement a l'original
-    // qui nommait "lot 03 - Gros Oeuvre"/"lot 01 - VRD" pour ce chantier-la).
+    // saisies. Checklist a->o reprise quasi mot pour mot du PGC de Fred.
+    // [07/12, suite, demande d'Alain : "reduisons les deux ecarts" releves
+    // dans l'audit comparatif Chalonnes vs PGC de Fred] Fred nomme, pour
+    // certains points, le lot responsable ("LOT 01 VRD des demarrage, puis
+    // cloture definitive LOT 13") -- CSPS17 ajoute desormais ce nom de lot
+    // en fin de ligne, mais UNIQUEMENT quand il est deja connu par ailleurs
+    // (mise en commun des moyens ci-dessus pour c/d/f/g/l, nouveau champ
+    // Cloture pour k) : jamais invente, un point sans donnee saisie reste
+    // generique comme avant.
     if (sectionsVides) { body += wH('2. Organisation générale, diagnostics et contraintes'); sectionsVides = false; }
     body += wP('Plan d\'Installation de Chantier (PIC)', {b:true,sz:20,spacing:60});
     body += wP('Avant le début des travaux, l\'entreprise ou le lot désigné par le maître d\'ouvrage remet, pour approbation par le coordonnateur SPS et la maîtrise d\'œuvre, le Plan d\'Installation de Chantier (PIC) ainsi que le planning de montage et de démontage des installations communes.', {sz:18, spacing:80, color:'475569'});
     body += wP('Le PIC doit obligatoirement faire figurer :', {sz:18, spacing:40, color:'475569'});
-    [
-      'a) Emplacement des bureaux de chantier',
-      'b) Centrales à béton, ateliers de ferraillage, coffrage et préfabrication',
-      'c) Voies de grues, surfaces desservies, périodes de travail et transfert',
-      'd) Emplacement des monte-matériaux',
-      'e) Zones et baraquements de stockage des matériels et matériaux',
-      'f) Postes de transformation, surpresseurs et réservoirs d\'eau',
-      'g) Schémas des branchements provisoires eau/électricité',
-      'h) Postes de gardiennage',
-      'i) Cantonnement et installations de base vie obligatoires',
-      'j) Voiries provisoires, voies piétonnes et sens de circulation',
-      'k) Tracé, accès et type de clôtures de chantier',
-      'l) Points lumineux pour éclairage provisoire et accès',
-      'm) Emplacement des postes provisoires de lutte contre l\'incendie',
-      'n) Parkings provisoires pour le chantier et visiteurs',
-      'o) Zones de dépôt provisoire des terres/déblais et zones interdites'
-    ].forEach(function(l){ body += wLi(l); });
+    (function () {
+      var mecPic = data.miseEnCommun || {};
+      var clotureLots = data.clotureLots || {};
+      function lotMisEnCommun(it) { return (it && it.statut === 'commun' && it.mettant) ? it.mettant : ''; }
+      var lotGrue = lotMisEnCommun(mecPic.grue);
+      var lotLevage = lotMisEnCommun(mecPic.levageVertical);
+      var lotElec = lotMisEnCommun(mecPic.installationElectrique);
+      var lotEau = lotMisEnCommun(mecPic.eau);
+      var lotEclairage = lotMisEnCommun(mecPic.eclairage);
+      var lotsPosteF = [lotElec, lotEau].filter(Boolean).filter(function (v, i, a) { return a.indexOf(v) === i; });
+      var lotsBranchementG = [lotEau, lotElec].filter(Boolean).filter(function (v, i, a) { return a.indexOf(v) === i; });
+      var clotureProv = (clotureLots.provisoire || '').trim();
+      var clotureDef = (clotureLots.definitive || '').trim();
+      var clotureTxt = (clotureProv && clotureDef && clotureProv !== clotureDef)
+        ? ' — ' + clotureProv + ' dès démarrage, puis clôture définitive ' + clotureDef
+        : (clotureProv || clotureDef) ? ' — ' + (clotureProv || clotureDef) : '';
+      [
+        ['a) Emplacement des bureaux de chantier', ''],
+        ['b) Centrales à béton, ateliers de ferraillage, coffrage et préfabrication', ''],
+        ['c) Voies de grues, surfaces desservies, périodes de travail et transfert', lotGrue ? ' — ' + lotGrue : ''],
+        ['d) Emplacement des monte-matériaux', lotLevage ? ' — ' + lotLevage : ''],
+        ['e) Zones et baraquements de stockage des matériels et matériaux', ''],
+        ['f) Postes de transformation, surpresseurs et réservoirs d\'eau', lotsPosteF.length ? ' — ' + lotsPosteF.join(' / ') : ''],
+        ['g) Schémas des branchements provisoires eau/électricité', lotsBranchementG.length ? ' — ' + lotsBranchementG.join(' / ') : ''],
+        ['h) Postes de gardiennage', ''],
+        ['i) Cantonnement et installations de base vie obligatoires', ''],
+        ['j) Voiries provisoires, voies piétonnes et sens de circulation', ''],
+        ['k) Tracé, accès et type de clôtures de chantier', clotureTxt],
+        ['l) Points lumineux pour éclairage provisoire et accès', lotEclairage ? ' — ' + lotEclairage : ''],
+        ['m) Emplacement des postes provisoires de lutte contre l\'incendie', ''],
+        ['n) Parkings provisoires pour le chantier et visiteurs', ''],
+        ['o) Zones de dépôt provisoire des terres/déblais et zones interdites', '']
+      ].forEach(function (l) { body += wLi(l[0] + l[1]); });
+    })();
 
     // 2.5 Phasage et co-activite (planning, cf. ouvrirFaitsPlanning) --
     // les alertes critiques du planning sont distinguees car elles
