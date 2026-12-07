@@ -5811,6 +5811,22 @@ async function extraireTextesTousDocuments(affaire, onProgress) {
       // l'entreprise) : ne touche pas deviserTypePiece, qui doit continuer a
       // classer cette meme FIC signee comme une piece recue (ICR) ailleurs.
       if (/^csps17_/i.test(nomFichier.trim())) continue;
+      // 07/12 (demande d'Alain, suite a l'analyse du chantier Pont Labbe :
+      // "nous avions exclu tout les PGC, pas que celui d'Harmo ou de
+      // CSPS17, le but etant de faire un PGC neuf pour un nouveau chantier
+      // qui soit coherent, donc en se basant principalement sur les CBT")
+      // -- au-dela des documents generes par CSPS17 lui-meme (exclus
+      // ci-dessus), AUCUN PGC existant ne doit alimenter l'assistant de
+      // depouillement, quelle que soit son origine (Harmo, CSPS17, ou le
+      // CSPS de conception -- "Fred" -- qui depose son propre PGC comme
+      // une piece ordinaire du dossier) : le but de l'assistant est de
+      // rediger un PGC neuf et coherent a partir des CBT et autres pieces,
+      // jamais de recopier le texte d'un PGC deja redige. Meme
+      // reconnaissance qu'ailleurs dans le logiciel (rjcEntriesForDoc(affaire,
+      // 'PGC')) : classement explicite docRef === 'PGC', ou repli sur le
+      // nom de fichier si le document n'a pas ete classe explicitement.
+      var estPGC = e.docRef === 'PGC' || (!e.docRef && /pgc/i.test(nomFichier));
+      if (estPGC) continue;
       var file = new File([blob], nomFichier, { type: e.fichierType || blob.type || '' });
       var texte = await _extraireTextePourAssistant(file);
       // 07/12 (correctif n°2) : lu juste apres l'await, avant tout autre
