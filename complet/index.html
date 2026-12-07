@@ -5496,7 +5496,18 @@ var PLANS_OBSERVATIONS_MOTS = ['stockage au sol', 'vitesse limitee', 'vitesse li
 // Remplace a terme la relecture eclatee par categorie (CBT/Plans separes
 // ci-dessus), qui reste disponible en secours.
 var CHAMPS_ASSISTANT_DEPOUILLEMENT = [
-  { id: 'acces', label: 'Acces au chantier', mots: function () { return PLANS_ACCES_MOTS; }, multi: false, placeholder: "Ex : Acces chantier par la voie communale, portail cote cour." },
+  // [07/12, demande d'Alain] Suggestion prete a l'emploi pour le controle
+  // d'acces au chantier -- redigee a partir du passage reellement observe
+  // sur le chantier de Pont Labbe (PGC du CSPS de conception), desormais
+  // exclu du pool de l'assistant (cf. exclusion generale des PGC) : sans
+  // suggestion, ce champ restait souvent sans aucun passage repere (seul
+  // le PIC, quand il est depose et classe, porte un label "Entree
+  // chantier" exploitable). Alain adapte ou complete avant d'enregistrer,
+  // rien n'est choisi a sa place.
+  { id: 'acces', label: 'Acces au chantier', mots: function () { return PLANS_ACCES_MOTS; }, multi: false, placeholder: "Ex : Acces chantier par la voie communale, portail cote cour.",
+    suggestionsVide: [
+      { ref: 'Controle d\'acces (Carte BTP, art. L.8291-1 et s. du Code du travail)', texte: "Seules les personnes autorisées peuvent pénétrer sur le chantier : entreprises titulaires d'un marché de travaux, leurs sous-traitants ayant reçu l'agrément du maître d'ouvrage, et tout travailleur indépendant ayant visé le PGC et réalisé l'inspection commune préalable à son intervention. Conformément aux articles L.8291-1 et suivants du Code du travail, la carte d'identification professionnelle du BTP (carte BTP) est exigée pour toute personne employée sur le chantier, y compris les intérimaires et les salariés en contrat à durée déterminée." }
+    ] },
   { id: 'cloture', label: 'Cloture du chantier', mots: function () { return CBT_CLOTURE_MOTS.concat(PLANS_CLOTURE_MOTS); }, multi: false, placeholder: "Ex : Mise en place d'une cloture de chantier jusqu'a la fin des travaux de VRD." },
   { id: 'base_vie', label: 'Base vie / installations de chantier', mots: function () { return CBT_BASEVIE_MOTS; }, multi: false, placeholder: "Ex : Vestiaires, sanitaires et refectoire mis en place des le demarrage." },
   { id: 'dechets', label: 'Gestion des dechets', mots: function () { return CBT_DECHETS_MOTS; }, multi: false, placeholder: "Ex : Chaque entreprise evacue a ses frais ses propres dechets.", catRisqueLettre: 'd' },
