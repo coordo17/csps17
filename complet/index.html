@@ -5678,6 +5678,17 @@ async function extraireTextesTousDocuments(affaire, onProgress) {
         blob = dataUrlVersBlob(e.fichierData);
       }
       var nomFichier = e.fichierNom || e.ref || ('document-' + (i + 1));
+      // 07/12 (correctif n°1, constat du 05/12 : "contamination par les
+      // documents generes par CSPS17 lui-meme" -- FIC/PGCR/PPP/RJC/DGI...
+      // reinjectes comme candidats de l'assistant de depouillement, jusqu'a
+      // fausser un champ avec sa PROPRE phrase de constat d'absence, ex.
+      // "dechets" sur Pont Labbe). Tout export du logiciel est nomme selon
+      // la convention CSPS17_<TYPE>_... (voir lignes ~12193/14003) -- on ne
+      // le propose JAMAIS comme source a l'assistant, y compris une FIC
+      // signee (son contenu reste le gabarit CSPS17, pas une redaction de
+      // l'entreprise) : ne touche pas deviserTypePiece, qui doit continuer a
+      // classer cette meme FIC signee comme une piece recue (ICR) ailleurs.
+      if (/^csps17_/i.test(nomFichier.trim())) continue;
       var file = new File([blob], nomFichier, { type: e.fichierType || blob.type || '' });
       var texte = await _extraireTextePourAssistant(file);
       if (texte && texte.replace(/\s/g, '').length >= 30) {
