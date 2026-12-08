@@ -6764,6 +6764,12 @@ var _assistantDepouillementEtat = null;
 async function lancerAssistantDepouillement(champIdCible) {
   var affaire = currentAffaireObj();
   if (!affaire) { showToast("Ouvrez une affaire avant de lancer l'assistant", 'error'); return; }
+  // 08/12 (demande d'Alain, PGC Auray : le contenu importe s'accumulait a
+  // chaque relecture -- doublons, contradictions, references a l'ancien
+  // PGC -- au lieu d'etre repris proprement) -- mise a zero optionnelle
+  // avant de relire les documents : repart d'une base vide au lieu
+  // d'ajouter au contenu deja enregistre.
+  var remiseAZero = confirm("Remettre a zero les champs de l'assistant avant de relire les documents ?\n\nOK = on repart d'une base vide (le contenu deja enregistre dans ces champs sera efface).\nAnnuler = on garde le contenu actuel comme point de depart (comportement habituel).");
   var overlay = document.createElement('div');
   overlay.id = 'assistant-depouillement-overlay';
   overlay.style.cssText = 'position:fixed;inset:0;background:var(--white);z-index:9999;overflow:auto;';
@@ -6783,8 +6789,11 @@ async function lancerAssistantDepouillement(champIdCible) {
     var reponsesLots = {};
     CHAMPS_ASSISTANT_DEPOUILLEMENT.forEach(function (champDef) {
       // Pre-remplissage avec ce qui est deja enregistre -- une relecture ne
-      // doit jamais faire perdre un champ deja valide par Alain.
-      reponses[champDef.id] = champDef.multi ? (faits.observations || []).slice() : (faits[champDef.id] || '');
+      // doit jamais faire perdre un champ deja valide par Alain, sauf
+      // remise a zero explicitement demandee ci-dessus.
+      reponses[champDef.id] = remiseAZero
+        ? (champDef.multi ? [] : '')
+        : (champDef.multi ? (faits.observations || []).slice() : (faits[champDef.id] || ''));
       // [03/12, demande d'Alain] Pour les 8 moyens de mise en commun, on
       // pre-remplit aussi le lot mettant/beneficiant directement ici dans
       // l'assistant (et plus seulement, plus bas, dans le tableau manuel) :
@@ -6794,7 +6803,7 @@ async function lancerAssistantDepouillement(champIdCible) {
       // Alain peut toujours changer la selection avant d'enregistrer.
       if (champDef.id.indexOf('mec_') === 0) {
         var cleMoyenInit = champDef.id.slice(4);
-        reponsesLots[champDef.id] = {
+        reponsesLots[champDef.id] = remiseAZero ? { mettant: '', benef: '' } : {
           mettant: faits['mec_' + cleMoyenInit + '_mettantChoisi'] || faits['mec_' + cleMoyenInit + '_mettantSuggere'] || '',
           benef: faits['mec_' + cleMoyenInit + '_beneficiantChoisi'] || ''
         };
@@ -6805,7 +6814,7 @@ async function lancerAssistantDepouillement(champIdCible) {
       // dechets = d) : pre-remplissage avec le choix deja fait.
       if (champDef.catRisqueLettre) {
         var lettreInit = champDef.catRisqueLettre;
-        reponsesLots[champDef.id] = {
+        reponsesLots[champDef.id] = remiseAZero ? { mettant: '', benef: '' } : {
           mettant: faits['cat_' + lettreInit + '_mettantChoisi'] || '',
           benef: faits['cat_' + lettreInit + '_beneficiantChoisi'] || ''
         };
