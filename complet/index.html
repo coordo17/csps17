@@ -12345,6 +12345,12 @@ function corpsModalitesCooperationNatif(data, faits){
 // de sante le plus proche n'ont pas encore de champ dans CSPS17 (etape 5) :
 // lignes laissees vides pour completion manuelle, comme le fait deja Harmo
 // sur un chantier ou ces champs ne sont pas remplis -- jamais invente.
+// [08/12, demande d'Alain, cas Auray] Meme repli que
+// corpsSecoursEvacuationNatif pour le point de rassemblement : un tiret
+// silencieux ne suffit pas, le lecteur du PGC doit savoir qu'il manque une
+// info a transmettre et par qui -- l'etablissement de sante garde le
+// comportement precedent (tiret si vide, a la charge du CSPS de le
+// renseigner, pas du MOA/PIC).
 function corpsAnnexeUrgenceNatif(nomChantier, adresseChantier, pointRassemblement, hopitalProche){
   var b = '';
   b += wH('Annexe 1 — Fiche \'En cas d\'urgence\' (modèle OPPBTP)');
@@ -12355,7 +12361,7 @@ function corpsAnnexeUrgenceNatif(nomChantier, adresseChantier, pointRassemblemen
   b += wH2('2. Informations du chantier');
   b += wFL('Nom du chantier', nomChantier || '');
   b += wFL('Adresse', adresseChantier || '');
-  b += wFL('Point(s) de rassemblement', pointRassemblement || '');
+  b += wFL('Point(s) de rassemblement', (pointRassemblement && String(pointRassemblement).trim()) || 'à transmettre par le maître d\'ouvrage ou l\'entreprise désignée pour le Plan d\'Installation de Chantier (PIC), avant le démarrage des travaux.');
   b += wFL('Établissement de santé le plus proche', hopitalProche || '');
   b += wH2('3. L\'appel des secours');
   b += _wTableNumerosUrgenceNatif();
@@ -12586,12 +12592,23 @@ function corpsSalubriteNatif(entreprises){
 // dynamique "Observations relevees sur les plans" d'Harmo (categorie
 // securite_incendie du moteur de regles des plans) n'est pas repris : CSPS17
 // n'a plus de lecture IA des plans (retiree, confirme par Alain le 12/11).
+// [08/12, demande d'Alain, cas Auray] Pour le point de rassemblement
+// specifiquement, une ligne simplement omise ne suffit plus : ce point est
+// generalement fixe par le MOA ou l'entreprise chargee du PIC en meme temps
+// que le reste de l'implantation de chantier, pas par le CSPS lui-meme --
+// quand le champ est vide, le PGC relance desormais explicitement le bon
+// destinataire au lieu de rester silencieux, sans jamais inventer de lieu.
+// L'adresse et l'hopital le plus proche gardent le comportement precedent
+// (ligne omise si vide) : rien ne justifie une relance equivalente pour eux.
 function corpsSecoursEvacuationNatif(c){
   var b = '';
   b += wH('6. Secours et évacuation des travailleurs (R.4532-44, 6°)');
+  var pointRassemblementTexte = (c && c.pointRassemblement && String(c.pointRassemblement).trim())
+    ? String(c.pointRassemblement).trim()
+    : 'à transmettre par le maître d\'ouvrage ou l\'entreprise désignée pour le Plan d\'Installation de Chantier (PIC), avant le démarrage des travaux.';
   var lignesSecours = [
     ['Adresse d\'accès des secours', c && c.adresse],
-    ['Point(s) de rassemblement', c && c.pointRassemblement],
+    ['Point(s) de rassemblement', pointRassemblementTexte],
     ['Établissement de santé le plus proche', c && c.hopitalProche]
   ].filter(function(l){ return l[1] && String(l[1]).trim(); });
   b += wP('Renseignements pratiques propres au lieu de l\'opération',{b:true,sz:20,spacing:40});
