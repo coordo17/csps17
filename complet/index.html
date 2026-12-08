@@ -13148,6 +13148,20 @@ function genererPGCNatif(ref){
         ['n) Parkings provisoires pour le chantier et visiteurs', ''],
         ['o) Zones de dépôt provisoire des terres/déblais et zones interdites', '']
       ].forEach(function (l) { body += wLi(l[0] + l[1]); });
+      // [08/12, demande d'Alain, suite a la comparaison des 3 PGC de Fred
+      // (Auray/Pont Labbe/St-Mars)] : point supplementaire, UNIQUEMENT
+      // quand la case "site-exploitation" est cochee (meme indicateur que
+      // corpsInterferencesExploitationNatif). Constate chez Fred sur Auray
+      // ("emprise de chantier par phase et separation avec les zones
+      // exploitees") mais absent de son PGC Pont Labbe, pourtant site
+      // egalement en exploitation -- incoherence manuelle de sa part que
+      // l'automatisation evite ici : des que la case est cochee, le point
+      // sort systematiquement, sans tenir aux 15 points a->o deja
+      // conformes a son propre modele generique (identique mot pour mot
+      // sur St-Mars et Pont Labbe).
+      if (c && c.siteExploitation) {
+        body += wLi('Emprise de chantier de chaque phase et séparation avec les zones exploitées (clientèle, stockage, circulation de l\'agence/de l\'exploitant)');
+      }
     })();
 
     // 2.5 Phasage et co-activite (planning, cf. ouvrirFaitsPlanning) --
