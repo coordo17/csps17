@@ -12953,12 +12953,13 @@ function suggererOrganismesPrevention(){
 // outils complementaires au choix d'Alain selon le chantier (aucun n'est
 // impose, les deux boutons restent disponibles en permanence) :
 //  1) calculerHopitalProche() : calcul automatique -- geocodage (API Adresse
-//     du gouvernement), recherche des etablissements alentour (OpenStreetMap
-//     / Overpass), puis vrai trajet routier vers chacun (OSRM) pour retenir
-//     le plus rapide. Explique toujours son choix (nombre d'etablissements
-//     evalues, ecart avec le suivant). Services publics gratuits, sans cle
-//     et sans garantie de disponibilite -- echec gere proprement, jamais de
-//     lieu invente.
+//     du gouvernement), recherche des centres hospitaliers alentour dans la
+//     liste FINESS embarquee dans l'appli (data/hopitaux_finess.json --
+//     plus de dependance reseau pour cette partie), puis vrai trajet
+//     routier vers chacun (openrouteservice ou OSRM, cf. trajetRoutier) pour
+//     retenir le plus rapide. Explique toujours son choix (nombre
+//     d'etablissements evalues, ecart avec le suivant, urgences confirmees
+//     ou non au FINESS). Echec gere proprement, jamais de lieu invente.
 //  2) ouvrirGoogleMapsHopital() : repli simple -- ouvre Google Maps centre
 //     sur l'adresse du chantier pour un choix manuel, si le calcul
 //     automatique ne repond pas ou si Alain prefere verifier lui-meme.
@@ -12973,41 +12974,31 @@ async function geocoderAdresseBAN(adresse){
   return { lon: f.geometry.coordinates[0], lat: f.geometry.coordinates[1], label: f.properties && f.properties.label };
 }
 
-function osmAdresseDepuisTags(tags){
-  if(!tags) return '';
-  var parts = [tags['addr:housenumber'], tags['addr:street'], tags['addr:postcode'], tags['addr:city']].filter(Boolean);
-  return parts.join(' ');
+// [08/12 - demande d'Alain] Liste des hopitaux publics (CH/CHU/CHR, source
+// FINESS officielle data.gouv.fr, extraction du 12/05/2026) embarquee dans
+// l'appli (fichier data/hopitaux_finess.json) : plus aucun appel reseau en
+// direct pour cette recherche (fini les 502/400 du serveur public Overpass
+// qu'Alain a rencontres). Chaque etablissement porte un indicateur
+// "u" (1 = autorisation "Medecine d'urgence" confirmee au FINESS,
+// 0 = centre hospitalier public sans confirmation trouvee dans ce fichier
+// -- le fichier des autorisations s'est revele incomplet sur plusieurs
+// departements entiers lors de la construction de cette liste, donc "0" ne
+// veut pas dire "pas d'urgences", juste "non confirme").
+var _hopitauxFinessCache = null;
+async function chargerHopitauxFiness(){
+  if(_hopitauxFinessCache) return _hopitauxFinessCache;
+  var r = await fetch('data/hopitaux_finess.json');
+  if(!r.ok) throw new Error('liste des etablissements de sante indisponible (' + r.status + ')');
+  _hopitauxFinessCache = await r.json();
+  return _hopitauxFinessCache;
 }
 
-// Plusieurs serveurs Overpass (OpenStreetMap) publics et gratuits, essayes
-// l'un apres l'autre -- le serveur principal overpass-api.de est souvent
-// surcharge (erreurs 502/504 frequentes aux heures de pointe), les miroirs
-// servent de secours automatique sans intervention d'Alain.
-var OVERPASS_SERVEURS = [
-  'https://overpass-api.de/api/interpreter',
-  'https://lz4.overpass-api.de/api/interpreter',
-  'https://z.overpass-api.de/api/interpreter',
-  'https://overpass.kumi.systems/api/interpreter'
-];
-
-async function chercherHopitauxProchesOSM(lat, lon, rayonMetres){
-  rayonMetres = rayonMetres || 25000;
-  var q = '[out:json][timeout:20];(node["amenity"="hospital"](around:' + rayonMetres + ',' + lat + ',' + lon + ');way["amenity"="hospital"](around:' + rayonMetres + ',' + lat + ',' + lon + '));out center 20;';
-  var derniereErreur = null;
-  for(var i = 0; i < OVERPASS_SERVEURS.length; i++){
-    try {
-      var r = await fetch(OVERPASS_SERVEURS[i], { method: 'POST', body: 'data=' + encodeURIComponent(q) });
-      if(!r.ok) { derniereErreur = new Error('serveur ' + (i+1) + '/' + OVERPASS_SERVEURS.length + ' en erreur (' + r.status + ')'); continue; }
-      var j = await r.json();
-      var elements = (j && j.elements) || [];
-      return elements.map(function(e){
-        var c = e.type === 'node' ? { lat: e.lat, lon: e.lon } : (e.center || null);
-        if(!c || !e.tags || !e.tags.name) return null;
-        return { nom: e.tags.name, lat: c.lat, lon: c.lon, adresse: osmAdresseDepuisTags(e.tags) };
-      }).filter(Boolean);
-    } catch(e){ derniereErreur = e; }
-  }
-  throw new Error('recherche des etablissements (OpenStreetMap) indisponible — ' + OVERPASS_SERVEURS.length + ' serveur(s) essaye(s) (' + (derniereErreur && derniereErreur.message ? derniereErreur.message : 'echec reseau') + ')');
+async function chercherHopitauxProchesFiness(lat, lon, rayonKm){
+  rayonKm = rayonKm || 50;
+  var liste = await chargerHopitauxFiness();
+  return liste.map(function(h){
+    return { nom: h.n, adresse: h.a, lat: h.lat, lon: h.lon, urgencesConfirmees: !!h.u, distanceOiseau: distanceHaversineKm(lat, lon, h.lat, h.lon) };
+  }).filter(function(h){ return h.distanceOiseau <= rayonKm; }).sort(function(a,b){ return a.distanceOiseau - b.distanceOiseau; });
 }
 
 function distanceHaversineKm(lat1, lon1, lat2, lon2){
@@ -13081,14 +13072,12 @@ async function calculerHopitalProche(){
   try {
     var pos = await geocoderAdresseBAN(adresse);
     showToast('Recherche des etablissements de sante alentour...');
-    var candidats = await chercherHopitauxProchesOSM(pos.lat, pos.lon);
+    var candidats = await chercherHopitauxProchesFiness(pos.lat, pos.lon);
     if(!candidats.length){
-      showToast('Aucun etablissement trouve dans un rayon de 25 km autour du chantier — saisie manuelle necessaire', 'error');
+      showToast('Aucun centre hospitalier trouve dans un rayon de 50 km autour du chantier — saisie manuelle necessaire', 'error');
       return;
     }
-    candidats.forEach(function(c){ c.distanceOiseau = distanceHaversineKm(pos.lat, pos.lon, c.lat, c.lon); });
-    candidats.sort(function(a,b){ return a.distanceOiseau - b.distanceOiseau; });
-    var aEvaluer = candidats.slice(0, 5);
+    var aEvaluer = candidats.slice(0, 6);
     showToast('Calcul du trajet routier vers ' + aEvaluer.length + ' etablissement(s)...');
     for(var i = 0; i < aEvaluer.length; i++){
       try { aEvaluer[i].trajet = await trajetRoutier(pos.lat, pos.lon, aEvaluer[i].lat, aEvaluer[i].lon); }
@@ -13103,9 +13092,10 @@ async function calculerHopitalProche(){
     var meilleur = evalues[0];
     var dureeMin = Math.round(meilleur.trajet.dureeSec / 60);
     var distKm = (meilleur.trajet.distanceM / 1000).toFixed(1);
-    var texte = meilleur.nom + (meilleur.adresse ? ', ' + meilleur.adresse : '') + ' (' + distKm + ' km / ~' + dureeMin + ' min par la route depuis le chantier)';
-    var explication = 'Retenu parmi ' + evalues.length + ' etablissement(s) de sante evalue(s) dans un rayon de 25 km autour du chantier, ' +
-      'par trajet routier le plus court (donnees OpenStreetMap + calcul d\'itineraire OSRM). A verifier avant d\'enregistrer.';
+    var mentionUrgences = meilleur.urgencesConfirmees ? ' — urgences confirmees (FINESS)' : ' — centre hospitalier public, presence d\'urgences a verifier';
+    var texte = meilleur.nom + (meilleur.adresse ? ', ' + meilleur.adresse : '') + ' (' + distKm + ' km / ~' + dureeMin + ' min par la route depuis le chantier)' + mentionUrgences;
+    var explication = 'Retenu parmi ' + evalues.length + ' centre(s) hospitalier(s) public(s) evalue(s) dans un rayon de 50 km autour du chantier, ' +
+      'par trajet routier le plus court (liste FINESS officielle + calcul d\'itineraire). A verifier avant d\'enregistrer.';
     if(evalues.length > 1){
       var second = evalues[1];
       explication += ' Ecarte : ' + second.nom + ' (~' + Math.round(second.trajet.dureeSec / 60) + ' min par la route).';
@@ -13117,7 +13107,7 @@ async function calculerHopitalProche(){
     if(remplacer && elHP){
       elHP.value = texte;
       elHP.style.background = '#fef3c7';
-      elHP.title = explication + ' (source : OpenStreetMap, peut etre incomplete ou datee).';
+      elHP.title = explication + ' (source : FINESS, data.gouv.fr, extraction du 12/05/2026).';
     }
     showToast((remplacer ? 'Propose : ' : 'Calcul (non applique) : ') + meilleur.nom + ' — ' + dureeMin + ' min par la route. ' + explication, 'success');
   } catch(err){
