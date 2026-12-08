@@ -11777,6 +11777,15 @@ function _tableauMiseEnCommunNatif(mec, faits) {
     // ce raccordement en place. Repli specifique a ce moyen, les autres
     // (grue, echafaudage...) gardent le repli generique ci-dessous.
     if ((!it || !it.statut) && cle === 'eau') return 'Aucune mutualisation mentionnée pour ce moyen à ce jour. Le raccordement du chantier au réseau d\'eau potable relève du maître d\'ouvrage (art. R.4533-1 du Code du travail) ; si un besoin de mutualisation entre entreprises apparaît en cours de chantier, les modalités seront définies avec le coordonnateur SPS.';
+    // [08/12, demande d'Alain, meme logique que l'eau ci-dessus -- "il nous
+    // faut une phrase qui dit que la MOA doit l'electricite sur le
+    // chantier, comme pour l'eau"] Meme article R.4533-1 : le raccordement
+    // du chantier aux reseaux d'eau potable ET d'electricite est une
+    // obligation du maitre d'ouvrage, pas une mission du CSPS -- celui-ci
+    // ne fait que coordonner une eventuelle mutualisation ENTRE entreprises
+    // une fois ce raccordement en place (meme repli que pour l'eau, texte
+    // adapte).
+    if ((!it || !it.statut) && cle === 'installationElectrique') return 'Aucune mutualisation mentionnée pour ce moyen à ce jour. Le raccordement du chantier au réseau de distribution d\'électricité relève du maître d\'ouvrage (art. R.4533-1 du Code du travail) ; si un besoin de mutualisation entre entreprises apparaît en cours de chantier, les modalités seront définies avec le coordonnateur SPS.';
     // [Portage PGC, pt.4 liste du 26/11 -- demande d'Alain : le tableau doit
     // toujours se remplir, comme chez Harmo, meme sans saisie manuelle. Le
     // repli ci-dessous est un constat neutre ("rien de mentionne a ce jour"),
