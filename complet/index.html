@@ -12971,7 +12971,32 @@ async function geocoderAdresseBAN(adresse){
   var j = await r.json();
   var f = j && j.features && j.features[0];
   if(!f) throw new Error('adresse non geolocalisee par l\'API Adresse du gouvernement');
-  return { lon: f.geometry.coordinates[0], lat: f.geometry.coordinates[1], label: f.properties && f.properties.label };
+  return { lon: f.geometry.coordinates[0], lat: f.geometry.coordinates[1], label: f.properties && f.properties.label, codeInsee: f.properties && f.properties.citycode };
+}
+
+// [08/12 - demande d'Alain] Verification croisee avec le "Diagnostic d'acces
+// aux soins urgents" (DREES/Insee/IGN, situation au 31/12/2019, fourni par
+// Alain) : temps d'acces officiel (distancier METRIC, chef-lieu a
+// chef-lieu) au SU/SMUR le plus proche, par commune. Sert uniquement de
+// repere pour comparer au calcul du jour (adresse precise, itineraire
+// openrouteservice/OSRM) -- jamais pour remplacer ce calcul : la reference
+// date de 2019 et raisonne au chef-lieu de commune, pas a l'adresse exacte.
+var _tpsUrgencesCommuneCache = null;
+async function chargerTempsUrgencesCommune(){
+  if(_tpsUrgencesCommuneCache) return _tpsUrgencesCommuneCache;
+  var r = await fetch('data/tps_urgences_commune_2019.json');
+  if(!r.ok) throw new Error('reference communale indisponible (' + r.status + ')');
+  _tpsUrgencesCommuneCache = await r.json();
+  return _tpsUrgencesCommuneCache;
+}
+
+async function tempsReferenceCommune(codeInsee){
+  if(!codeInsee) return null;
+  try {
+    var table = await chargerTempsUrgencesCommune();
+    var v = table[codeInsee];
+    return (typeof v === 'number') ? v : null;
+  } catch(e){ return null; }
 }
 
 // [08/12 - demande d'Alain] Liste d'etablissements (CH/CHU/CHR publics,
@@ -13101,6 +13126,12 @@ async function calculerHopitalProche(){
     if(evalues.length > 1){
       var second = evalues[1];
       explication += ' Ecarte : ' + second.nom + ' (~' + Math.round(second.trajet.dureeSec / 60) + ' min par la route).';
+    }
+    var tpsRef = await tempsReferenceCommune(pos.codeInsee);
+    if(tpsRef !== null){
+      var ecartMin = Math.round(dureeMin - tpsRef);
+      explication += ' Verification croisee (diagnostic Insee/DREES/IGN, situation 2019, commune du chantier) : ' + tpsRef.toFixed(1) + ' min de reference' +
+        (Math.abs(ecartMin) <= 5 ? ' — coherent avec le calcul ci-dessus.' : ' — ecart de ' + (ecartMin > 0 ? '+' : '') + ecartMin + ' min avec le calcul ci-dessus, a verifier (reference 2019 au chef-lieu de commune, calcul ci-dessus a l\'adresse exacte du jour).');
     }
     var remplacer = true;
     if(elHP && elHP.value.trim()){
