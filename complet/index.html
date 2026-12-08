@@ -861,6 +861,7 @@
                 <div style="display:flex;flex-direction:column;gap:4px;margin-top:4px;">
                   <button type="button" class="btn btn-outline btn-sm" onclick="calculerHopitalProche()" title="Geolocalise l'adresse du chantier, cherche les etablissements de sante alentour (OpenStreetMap) et calcule le vrai trajet routier (OSRM) vers chacun pour proposer le plus rapide, avec explication. Services publics gratuits, sans garantie de service -- a verifier avant d'enregistrer.">&#129517; Calculer automatiquement (trajet routier le plus court)</button>
                   <button type="button" class="btn btn-outline btn-sm" onclick="ouvrirGoogleMapsHopital()" title="Ouvre Google Maps centre sur l'adresse du chantier pour une recherche et un choix manuels -- utile si le calcul automatique ne repond pas.">&#128506;&#65039; Ouvrir Google Maps (choix manuel)</button>
+                  <button type="button" class="btn btn-outline btn-sm" onclick="configurerCleORS()" title="Clef API openrouteservice (gratuite, creee sur openrouteservice.org) -- utilisee pour un calcul d'itineraire plus fiable que le serveur public OSRM. Stockee uniquement dans ce navigateur, jamais dans le code de l'application." style="font-size:11px;opacity:0.75;">&#9881;&#65039; Configurer la cle openrouteservice (une fois par appareil)</button>
                 </div>
               </div>
             </div>
@@ -13026,6 +13027,51 @@ async function trajetRoutierOSRM(latA, lonA, latB, lonB){
   return route ? { dureeSec: route.duration, distanceM: route.distance } : null;
 }
 
+// [08/12 - demande d'Alain] Cle openrouteservice personnelle et gratuite,
+// saisie une seule fois par appareil via configurerCleORS() et stockee
+// UNIQUEMENT dans le navigateur (localStorage) -- jamais dans le code de
+// l'application, qui est public sur GitHub Pages. Sans cle configuree, le
+// calcul retombe automatiquement sur le serveur public OSRM (moins fiable
+// mais sans aucune configuration prealable).
+function cleORS(){
+  try { return (localStorage.getItem('csps17_ors_api_key') || '').trim(); } catch(e){ return ''; }
+}
+
+function configurerCleORS(){
+  var actuelle = cleORS();
+  var saisie = prompt('Cle API openrouteservice (gratuite, creee sur openrouteservice.org -- compte personnel, sans carte bancaire).\n\nStockee uniquement sur cet appareil/navigateur. Laissez vide pour la supprimer.', actuelle);
+  if(saisie === null) return;
+  try { localStorage.setItem('csps17_ors_api_key', saisie.trim()); } catch(e){}
+  showToast(saisie.trim() ? 'Cle openrouteservice enregistree sur cet appareil' : 'Cle openrouteservice supprimee -- repli sur le serveur public OSRM', 'success');
+}
+
+async function trajetRoutierORS(latA, lonA, latB, lonB, cle){
+  var url = 'https://api.openrouteservice.org/v2/directions/driving-car?api_key=' + encodeURIComponent(cle) + '&start=' + lonA + ',' + latA + '&end=' + lonB + ',' + latB;
+  var r = await fetch(url);
+  if(!r.ok){
+    var detail = '';
+    try { var j = await r.json(); detail = (j && j.error && (j.error.message || j.error)) || ''; } catch(eJ){}
+    throw new Error('openrouteservice indisponible (' + r.status + (detail ? ' — ' + detail : '') + ')');
+  }
+  var j2 = await r.json();
+  var f = j2 && j2.features && j2.features[0];
+  var s = f && f.properties && f.properties.summary;
+  return s ? { dureeSec: s.duration, distanceM: s.distance } : null;
+}
+
+// Point d'entree unique pour le calcul d'itineraire : openrouteservice si
+// une cle personnelle est configuree (plus fiable), sinon repli silencieux
+// sur le serveur public OSRM (cf. trajetRoutierOSRM, avec ses propres
+// miroirs de secours).
+async function trajetRoutier(latA, lonA, latB, lonB){
+  var cle = cleORS();
+  if(cle){
+    try { return await trajetRoutierORS(latA, lonA, latB, lonB, cle); }
+    catch(e){ /* repli silencieux vers OSRM si openrouteservice echoue */ }
+  }
+  return await trajetRoutierOSRM(latA, lonA, latB, lonB);
+}
+
 async function calculerHopitalProche(){
   var elAdresse = document.getElementById('chantier-adresse');
   var adresse = elAdresse ? elAdresse.value.trim() : '';
@@ -13045,7 +13091,7 @@ async function calculerHopitalProche(){
     var aEvaluer = candidats.slice(0, 5);
     showToast('Calcul du trajet routier vers ' + aEvaluer.length + ' etablissement(s)...');
     for(var i = 0; i < aEvaluer.length; i++){
-      try { aEvaluer[i].trajet = await trajetRoutierOSRM(pos.lat, pos.lon, aEvaluer[i].lat, aEvaluer[i].lon); }
+      try { aEvaluer[i].trajet = await trajetRoutier(pos.lat, pos.lon, aEvaluer[i].lat, aEvaluer[i].lon); }
       catch(e){ aEvaluer[i].trajet = null; }
     }
     var evalues = aEvaluer.filter(function(c){ return c.trajet; });
