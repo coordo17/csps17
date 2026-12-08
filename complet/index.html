@@ -856,7 +856,9 @@
               </div>
             </div>
             <div class="form-row">
-              <div class="field"><label>Point(s) de rassemblement</label><input type="text" id="chantier-point-rassemblement" placeholder="Ex : Parking nord, entree principale"></div>
+              <div class="field"><label>Point(s) de rassemblement</label><input type="text" id="chantier-point-rassemblement" placeholder="Ex : Parking nord, entree principale">
+                <button type="button" class="btn btn-outline btn-sm" onclick="insererRelancePointRassemblement()" title="Insere la phrase de relance utilisee par defaut dans le PGC quand ce champ est vide (le MOA ou l'entreprise chargee du PIC doit la transmettre) -- modifiable ensuite si besoin." style="margin-top:4px;font-size:11px;opacity:0.75;">&#128172; Inserer la phrase de relance (si pas encore connu)</button>
+              </div>
               <div class="field"><label>Etablissement de sante le plus proche</label><input type="text" id="chantier-hopital-proche" placeholder="Ex : CH Bretagne Atlantique, Vannes">
                 <div style="display:flex;flex-direction:column;gap:4px;margin-top:4px;">
                   <button type="button" class="btn btn-outline btn-sm" onclick="calculerHopitalProche()" title="Geolocalise l'adresse du chantier, cherche les etablissements de sante alentour (OpenStreetMap) et calcule le vrai trajet routier (OSRM) vers chacun pour proposer le plus rapide, avec explication. Services publics gratuits, sans garantie de service -- a verifier avant d'enregistrer.">&#129517; Calculer automatiquement (trajet routier le plus court)</button>
@@ -11191,6 +11193,13 @@ function wP(txt,opts){
   var rPr='<w:rPr>'+(opts.b?'<w:b/>':'')+(opts.i?'<w:i/>':'')+(couleur?'<w:color w:val="'+couleur+'"/>':'')+(taille?'<w:sz w:val="'+taille+'"/>':'')+'</w:rPr>';
   return '<w:p>'+pPr+'<w:r>'+rPr+'<w:t xml:space="preserve">'+escX(txt)+'</w:t></w:r></w:p>';
 }
+// [08/12, demande d'Alain] Texte de relance partage entre le PGC genere
+// (corpsSecoursEvacuationNatif, corpsAnnexeUrgenceNatif) et le bouton
+// "Inserer la phrase de relance" du champ Point(s) de rassemblement --
+// une seule source pour ce texte, jamais deux versions a maintenir.
+function texteRelancePointRassemblement(){
+  return 'à transmettre par le maître d\'ouvrage ou l\'entreprise désignée pour le Plan d\'Installation de Chantier (PIC), avant le démarrage des travaux.';
+}
 function wH(txt){ return wP(txt,{b:true,sz:28,spacing:160,spacingBefore:120,title:true,shade:'1F3864',color:'FFFFFF'}); }
 function wH2(txt){ return wP(txt,{b:true,sz:24,spacing:120,spacingBefore:60,title:true,color:'1F3864',barreGauche:true}); }
 function wFL(label,val){
@@ -12367,7 +12376,7 @@ function corpsAnnexeUrgenceNatif(nomChantier, adresseChantier, pointRassemblemen
   b += wH2('2. Informations du chantier');
   b += wFL('Nom du chantier', nomChantier || '');
   b += wFL('Adresse', adresseChantier || '');
-  b += wFL('Point(s) de rassemblement', (pointRassemblement && String(pointRassemblement).trim()) || 'à transmettre par le maître d\'ouvrage ou l\'entreprise désignée pour le Plan d\'Installation de Chantier (PIC), avant le démarrage des travaux.');
+  b += wFL('Point(s) de rassemblement', (pointRassemblement && String(pointRassemblement).trim()) || texteRelancePointRassemblement());
   b += wFL('Établissement de santé le plus proche', hopitalProche || '');
   b += wH2('3. L\'appel des secours');
   b += _wTableNumerosUrgenceNatif();
@@ -12611,7 +12620,7 @@ function corpsSecoursEvacuationNatif(c){
   b += wH('6. Secours et évacuation des travailleurs (R.4532-44, 6°)');
   var pointRassemblementTexte = (c && c.pointRassemblement && String(c.pointRassemblement).trim())
     ? String(c.pointRassemblement).trim()
-    : 'à transmettre par le maître d\'ouvrage ou l\'entreprise désignée pour le Plan d\'Installation de Chantier (PIC), avant le démarrage des travaux.';
+    : texteRelancePointRassemblement();
   var lignesSecours = [
     ['Adresse d\'accès des secours', c && c.adresse],
     ['Point(s) de rassemblement', pointRassemblementTexte],
@@ -13173,6 +13182,22 @@ function ouvrirGoogleMapsHopital(){
   if(!adresse){ showToast('Renseignez d\'abord l\'adresse du chantier', 'error'); return; }
   var url = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent('hopital pres de ' + adresse);
   window.open(url, '_blank');
+}
+
+// [09/12, demande d'Alain] Jusqu'ici la phrase de relance (MOA/PIC,
+// cf. texteRelancePointRassemblement) n'apparaissait que dans le PGC genere
+// quand le champ "Point(s) de rassemblement" etait vide -- le champ
+// lui-meme restait vide a l'ecran, sans rien a modifier. Ce bouton insere
+// la meme phrase directement dans le champ, modifiable comme un texte
+// normal (a remplacer des que le vrai point de rassemblement est connu).
+function insererRelancePointRassemblement(){
+  var el = document.getElementById('chantier-point-rassemblement');
+  if(!el) return;
+  if(el.value.trim() && !confirm('Le champ contient deja :\n"' + el.value.trim() + '"\n\nLe remplacer par la phrase de relance ?')) return;
+  el.value = texteRelancePointRassemblement();
+  el.style.background = '#fef3c7';
+  el.title = 'Phrase de relance standard -- a remplacer des que le point de rassemblement est connu.';
+  showToast('Phrase de relance inseree -- a remplacer des que le point de rassemblement est connu', 'success');
 }
 
 function genererPGCNatif(ref){
