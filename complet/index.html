@@ -987,6 +987,7 @@
               <button type="button" class="btn btn-outline btn-sm" onclick="agrementSTChoisirFichiers()">&#128203; D&eacute;claration(s) de sous-traitance</button>
               <input type="file" id="agrement-st-import-input" accept=".pdf,.docx" multiple style="display:none;" onchange="agrementSTFichiersChoisis(event)">
               <button type="button" class="btn btn-outline btn-sm" onclick="proposerLotsDepuisCBT()">&#129521; Proposer les lots (CBT)</button>
+              <button type="button" class="btn btn-outline btn-sm" style="margin-left:auto;" onclick="ouvrirAnnuaireEntreprises()">&#128209; Annuaire des entreprises</button>
             </div>
             <p style="font-size:11px;color:var(--text-light);margin-top:6px;">Lit le tableau d'un planning PDF (type export MS Project) et propose une Date d'intervention + Duree par entreprise, par rapprochement de mots-cles avec son lot. Aucune IA — lecture du texte du PDF uniquement. Vous validez/corrigez chaque ligne avant application.</p>
             <p style="font-size:11px;color:var(--text-light);margin-top:4px;">Import entreprise (mail/pièce .pdf, .docx, .txt, .eml) : repère nom, lot, contact, effectif, tél., mail et SIRET par motifs de texte (aucune IA) et ouvre une nouvelle carte à vérifier. Le SIRET repéré permet ensuite de remplir raison sociale/adresse officielles via « Vérifier au registre officiel ».</p>
@@ -1564,6 +1565,166 @@ function selectCat(n) {
   }
 }
 
+// ============================================================================
+// Annuaire des entreprises (08/12, demande d'Alain : "il faudrait que j'ai
+// une banque de donnees des entreprises dans CSPS17, que je puisse
+// directement lier aux chantiers et je choisis de les mettre en sous-
+// traitant ou principale"). Stockage global, hors affaire (comme
+// csps17_affaires mais partage entre TOUS les chantiers) : seule l'IDENTITE
+// de l'entreprise est reutilisee (nom, adresse, tel, mail, SIRET,
+// signataire/effectif habituels) ; le role (principale/sous-traitant/
+// prestataire), le lot et les dates RESTENT propres a chaque chantier,
+// choisis au moment du rattachement -- jamais figes dans l'annuaire.
+// ============================================================================
+var annuaireEntreprises = JSON.parse(localStorage.getItem('csps17_annuaire_entreprises') || '[]');
+function sauverAnnuaire() {
+  try { localStorage.setItem('csps17_annuaire_entreprises', JSON.stringify(annuaireEntreprises)); } catch (e) {}
+}
+function _normNomAnnuaire(s) {
+  return String(s || '').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+}
+// Retrouve une fiche existante par SIRET (fiable) ou, a defaut, par nom
+// normalise EXACT (jamais une simple inclusion -- trop de faux positifs
+// pour fusionner automatiquement deux fiches differentes).
+function annuaireTrouver(nom, siret) {
+  var siretNet = String(siret || '').replace(/[^\d]/g, '');
+  if (siretNet) {
+    var parS = annuaireEntreprises.filter(function (e) { return String(e.siret || '').replace(/[^\d]/g, '') === siretNet; });
+    if (parS.length) return parS[0];
+  }
+  var nomNet = _normNomAnnuaire(nom);
+  if (!nomNet) return null;
+  var parN = annuaireEntreprises.filter(function (e) { return _normNomAnnuaire(e.nom) === nomNet; });
+  return parN[0] || null;
+}
+var _CHAMPS_ANNUAIRE = ['nom', 'adresse', 'tel', 'telFixe', 'mail', 'siret', 'contact', 'effectif', 'formeSiren'];
+// Cree ou complete une fiche annuaire. Ne complete que les champs fournis et
+// non vides -- n'ecrase jamais une valeur deja presente dans l'annuaire par
+// une valeur vide, et ne remplace jamais une valeur deja renseignee par une
+// autre (mise a jour additive uniquement, coherent avec le reste de l'appli).
+function annuaireEnregistrer(champs) {
+  var existant = annuaireTrouver(champs.nom, champs.siret);
+  if (existant) {
+    _CHAMPS_ANNUAIRE.forEach(function (f) { if (champs[f] && !existant[f]) existant[f] = champs[f]; });
+    sauverAnnuaire();
+    return existant;
+  }
+  var fiche = { id: 'ann-' + Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36) };
+  _CHAMPS_ANNUAIRE.forEach(function (f) { fiche[f] = champs[f] || ''; });
+  annuaireEntreprises.push(fiche);
+  sauverAnnuaire();
+  return fiche;
+}
+function _remplirSelectAnnuaire(sel, selectedId) {
+  if (!sel) return;
+  var opts = '<option value="">\u2014 choisir dans l\'annuaire (optionnel) \u2014</option>';
+  annuaireEntreprises.slice().sort(function (a, b) { return (a.nom || '').localeCompare(b.nom || ''); }).forEach(function (e) {
+    opts += '<option value="' + icEscAttr(e.id) + '"' + (e.id === selectedId ? ' selected' : '') + '>' + icEscAttr(e.nom || '(sans nom)') + (e.siret ? ' \u2014 ' + icEscAttr(e.siret) : '') + '</option>';
+  });
+  sel.innerHTML = opts;
+}
+// Rafraichit tous les selects "choisir dans l'annuaire" deja presents dans
+// les fiches entreprise de l'affaire ouverte (ex: apres ajout d'une
+// nouvelle fiche a l'annuaire depuis une carte).
+function _rafraichirSelectsAnnuaire() {
+  document.querySelectorAll('#entreprise-list .ent-annuaire-pick').forEach(function (sel) {
+    var actuel = sel.value;
+    _remplirSelectAnnuaire(sel, actuel);
+  });
+}
+// Choix dans l'annuaire depuis une fiche entreprise d'un chantier : remplit
+// les champs d'identite UNIQUEMENT s'ils sont vides (jamais ecrase une
+// valeur deja saisie pour ce chantier -- ex. un signataire different sur ce
+// chantier precis). Le role/lot/dates ne sont jamais touches : ils restent
+// propres a l'affaire en cours, a choisir par Alain comme aujourd'hui.
+function entAnnuaireChoisir(sel) {
+  var card = sel.closest('.entreprise-card');
+  if (!card) return;
+  var idHid = card.querySelector('.ent-annuaire-id');
+  if (idHid) idHid.value = sel.value;
+  if (!sel.value) return;
+  var fiche = annuaireEntreprises.filter(function (e) { return e.id === sel.value; })[0];
+  if (!fiche) return;
+  var n = 0;
+  [['nom', 'ent-nom'], ['adresse', 'ent-adresse'], ['tel', 'ent-tel'], ['telFixe', 'ent-tel-fixe'], ['mail', 'ent-mail'], ['siret', 'ent-siret'], ['contact', 'ent-contact'], ['effectif', 'ent-effectif']].forEach(function (p) {
+    if (!fiche[p[0]]) return;
+    var el = card.querySelector('.' + p[1]);
+    if (el && !el.value) { el.value = fiche[p[0]]; n++; }
+  });
+  if (typeof icMajSelectsParent === 'function') icMajSelectsParent();
+  if (typeof icRegrouperEntreprises === 'function') icRegrouperEntreprises();
+  showToast(n + ' champ(s) repris de l\'annuaire pour ' + (fiche.nom || '?') + ' \u2014 a verifier.', 'success');
+}
+// Enregistre/complete dans l'annuaire les valeurs actuelles d'une carte --
+// utilisable sur n'importe quelle fiche entreprise d'un chantier, pour la
+// rendre disponible aux PROCHAINS chantiers.
+function entAnnuaireSauverDepuisCarte(btn) {
+  var card = btn.closest('.entreprise-card');
+  if (!card) return;
+  var val = function (cls) { var el = card.querySelector('.' + cls); return el ? el.value : ''; };
+  var nom = val('ent-nom');
+  if (!nom) { showToast('Raison sociale vide \u2014 rien a enregistrer dans l\'annuaire.', 'error'); return; }
+  var fiche = annuaireEnregistrer({
+    nom: nom, adresse: val('ent-adresse'), tel: val('ent-tel'), telFixe: val('ent-tel-fixe'),
+    mail: val('ent-mail'), siret: val('ent-siret'), contact: val('ent-contact'), effectif: val('ent-effectif')
+  });
+  var idHid = card.querySelector('.ent-annuaire-id'); if (idHid) idHid.value = fiche.id;
+  _rafraichirSelectsAnnuaire();
+  showToast(nom + ' enregistre dans l\'annuaire des entreprises \u2014 reutilisable sur les prochains chantiers.', 'success');
+}
+// Gestion complete de l'annuaire (hors contexte d'un chantier) : liste
+// editable + suppression + ajout d'une fiche vierge. Modale dediee (meme
+// infrastructure openDocModal/closeModal que le reste de l'appli).
+function ouvrirAnnuaireEntreprises() {
+  _rendreModalAnnuaire();
+}
+function _rendreModalAnnuaire() {
+  var liste = annuaireEntreprises.slice().sort(function (a, b) { return (a.nom || '').localeCompare(b.nom || ''); });
+  var html = '<p style="margin-bottom:10px;font-size:13px;">Identite reutilisable d\'un chantier a l\'autre (nom, adresse, contact, SIRET...). Le role (principale/sous-traitant/prestataire), le lot et les dates se choisissent quand vous rattachez l\'entreprise a un chantier precis, pas ici.</p>'
+    + '<div style="max-height:50vh;overflow-y:auto;">';
+  if (!liste.length) html += '<p style="color:var(--text-light);font-size:13px;">Annuaire vide pour l\'instant. Il se remplit au fur et a mesure : depuis une fiche entreprise d\'un chantier (bouton \u00abEnregistrer dans l\'annuaire\u00bb), ou via le depot de declarations de sous-traitance.</p>';
+  liste.forEach(function (e) {
+    html += '<div style="border:1px solid var(--border);border-radius:8px;padding:10px;margin-bottom:8px;" data-ann-id="' + icEscAttr(e.id) + '">'
+      + '<div class="form-row"><div class="field"><label>Raison sociale</label><input type="text" class="ann-ed-nom" value="' + icEscAttr(e.nom) + '"></div>'
+      + '<div class="field"><label>SIRET</label><input type="text" class="ann-ed-siret" value="' + icEscAttr(e.siret) + '"></div></div>'
+      + '<div class="form-row"><div class="field"><label>Adresse</label><input type="text" class="ann-ed-adresse" value="' + icEscAttr(e.adresse) + '"></div></div>'
+      + '<div class="form-row"><div class="field"><label>Tel</label><input type="tel" class="ann-ed-tel" value="' + icEscAttr(e.tel) + '"></div>'
+      + '<div class="field"><label>Mail</label><input type="email" class="ann-ed-mail" value="' + icEscAttr(e.mail) + '"></div></div>'
+      + '<div class="form-row"><div class="field"><label>Signataire habituel</label><input type="text" class="ann-ed-contact" value="' + icEscAttr(e.contact) + '"></div>'
+      + '<div class="field" style="flex:0 0 auto;align-self:flex-end;"><button type="button" class="btn btn-outline btn-sm" style="color:#b91c1c;border-color:#fca5a5;" onclick="_annuaireSupprimerFiche(\'' + e.id + '\')">&#128465; Supprimer</button></div></div>'
+      + '</div>';
+  });
+  html += '</div><button type="button" class="btn btn-outline btn-sm" style="margin-top:6px;" onclick="_annuaireAjouterFicheVierge()">+ Nouvelle fiche</button>';
+  openDocModal('Annuaire des entreprises (' + liste.length + ')', html, 'Enregistrer l\'annuaire', _annuaireAppliquerModal);
+}
+function _annuaireAjouterFicheVierge() {
+  _annuaireAppliquerModal(true);
+  annuaireEntreprises.push({ id: 'ann-' + Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36), nom: '', adresse: '', tel: '', telFixe: '', mail: '', siret: '', contact: '', effectif: '', formeSiren: '' });
+  sauverAnnuaire();
+  _rendreModalAnnuaire();
+}
+function _annuaireSupprimerFiche(id) {
+  _annuaireAppliquerModal(true);
+  annuaireEntreprises = annuaireEntreprises.filter(function (e) { return e.id !== id; });
+  sauverAnnuaire();
+  _rendreModalAnnuaire();
+}
+// Relit les champs editables de la modale et les reporte dans
+// annuaireEntreprises avant de sauver/refermer (ou avant de reconstruire la
+// modale suite a un ajout/suppression, via conserveSeulement=true).
+function _annuaireAppliquerModal(conserveSeulement) {
+  document.querySelectorAll('#modal-body [data-ann-id]').forEach(function (bloc) {
+    var id = bloc.getAttribute('data-ann-id');
+    var fiche = annuaireEntreprises.filter(function (e) { return e.id === id; })[0];
+    if (!fiche) return;
+    var v = function (cls) { var el = bloc.querySelector('.' + cls); return el ? el.value : ''; };
+    fiche.nom = v('ann-ed-nom'); fiche.siret = v('ann-ed-siret'); fiche.adresse = v('ann-ed-adresse');
+    fiche.tel = v('ann-ed-tel'); fiche.mail = v('ann-ed-mail'); fiche.contact = v('ann-ed-contact');
+  });
+  sauverAnnuaire();
+  if (!conserveSeulement) { _rafraichirSelectsAnnuaire(); showToast('Annuaire des entreprises enregistre.', 'success'); }
+}
+
 function addEntreprise(type) {
   var id = 'ent-' + Date.now();
   entrepriseCount++;
@@ -1572,9 +1733,10 @@ function addEntreprise(type) {
   var div = document.createElement('div');
   div.className = 'entreprise-card';
   div.id = id;
-  var h = '<div class="entreprise-card-head" onclick="toggleEntCard(\''+id+'\')">'    + '<span class="ent-head-label">' + typeLabel + ' ' + entrepriseCount + '</span>'    + '<select class="ent-type ent-type-badge ' + typeBadgeClass + '" onclick="event.stopPropagation()" onchange="icChangerTypeEntreprise(this)" style="border:none;cursor:pointer;" title="Changer le type (principale / sous-traitant / prestataire)">'    + '<option value="principale"' + (type==='principale'?' selected':'') + '>Principale</option>'    + '<option value="sous-traitant"' + (type==='sous-traitant'?' selected':'') + '>Sous-traitant</option>'    + '<option value="prestataire"' + (type==='prestataire'?' selected':'') + '>Prestataire</option>'    + '</select>'    + '<button class="btn-remove-ent" onclick="removeEntreprise(event,\''+id+'\')">x</button>'    + '</div>'    + '<div class="entreprise-card-body" id="body-'+id+'">'    + '<div class="form-row">'    + '<div class="field"><label>Raison sociale *</label><input type="text" class="ent-nom" placeholder="Ex : SAS Maconnerie Bretagne"></div>'    + '<div class="field"><label>Lot / Travaux confies</label><input type="text" class="ent-lot" placeholder="Ex : Gros oeuvre"></div>'    + '</div>'    + '<div class="form-row">'    + '<div class="field"><label>Adresse</label><input type="text" class="ent-adresse" placeholder="Adresse complete"></div>'    + '</div>'    + '<div class="form-row">'    + '<div class="field"><label>Tel portable</label><input type="tel" class="ent-tel" placeholder="06 xx xx xx xx"></div>'    + '<div class="field"><label>Tel fixe</label><input type="tel" class="ent-tel-fixe" placeholder="02 xx xx xx xx"></div>'    + '</div>'    + '<div class="form-row">'    + '<div class="field"><label>Mail</label><input type="email" class="ent-mail" placeholder="contact@entreprise.fr"></div>'    + '<div class="field"><label>SIRET</label><input type="text" class="ent-siret" placeholder="000 000 000 00000"><button type="button" class="btn btn-outline btn-sm" style="margin-top:6px;width:100%;" onclick="verifierEntreprise(this)">&#128269; Verifier au registre officiel</button></div>'    + '</div>'    + '<div class="form-row">'    + '<div class="field"><label>Signataire (nom + qualite)</label><input type="text" class="ent-contact" placeholder="Ex : COATMEUR Sebastien - Chef chantier"></div>'    + '<div class="field"><label>Effectif prevu</label><input type="number" class="ent-effectif" placeholder="Ex : 4" min="1"></div>'    + '</div>'    + '<div class="form-row">'    + '<div class="field"><label>Date approx. d\'intervention (R.4532-38 3\u00b0)</label><input type="date" class="ent-dateInterv"></div>'    + '<div class="field"><label>Duree prevue des travaux</label><input type="text" class="ent-duree" placeholder="Ex : 3 semaines"></div>'    + '</div>'    + '</div>';
+  var h = '<div class="entreprise-card-head" onclick="toggleEntCard(\''+id+'\')">'    + '<span class="ent-head-label">' + typeLabel + ' ' + entrepriseCount + '</span>'    + '<select class="ent-type ent-type-badge ' + typeBadgeClass + '" onclick="event.stopPropagation()" onchange="icChangerTypeEntreprise(this)" style="border:none;cursor:pointer;" title="Changer le type (principale / sous-traitant / prestataire)">'    + '<option value="principale"' + (type==='principale'?' selected':'') + '>Principale</option>'    + '<option value="sous-traitant"' + (type==='sous-traitant'?' selected':'') + '>Sous-traitant</option>'    + '<option value="prestataire"' + (type==='prestataire'?' selected':'') + '>Prestataire</option>'    + '</select>'    + '<button class="btn-remove-ent" onclick="removeEntreprise(event,\''+id+'\')">x</button>'    + '</div>'    + '<div class="entreprise-card-body" id="body-'+id+'">'    + '<input type="hidden" class="ent-annuaire-id" value="">'    + '<div class="form-row"><div class="field"><label>&#128209; Choisir dans l\'annuaire</label><select class="ent-annuaire-pick" onchange="entAnnuaireChoisir(this)"></select></div></div>'    + '<div class="form-row">'    + '<div class="field"><label>Raison sociale *</label><input type="text" class="ent-nom" placeholder="Ex : SAS Maconnerie Bretagne"></div>'    + '<div class="field"><label>Lot / Travaux confies</label><input type="text" class="ent-lot" placeholder="Ex : Gros oeuvre"></div>'    + '</div>'    + '<div class="form-row">'    + '<div class="field"><label>Adresse</label><input type="text" class="ent-adresse" placeholder="Adresse complete"></div>'    + '</div>'    + '<div class="form-row">'    + '<div class="field"><label>Tel portable</label><input type="tel" class="ent-tel" placeholder="06 xx xx xx xx"></div>'    + '<div class="field"><label>Tel fixe</label><input type="tel" class="ent-tel-fixe" placeholder="02 xx xx xx xx"></div>'    + '</div>'    + '<div class="form-row">'    + '<div class="field"><label>Mail</label><input type="email" class="ent-mail" placeholder="contact@entreprise.fr"></div>'    + '<div class="field"><label>SIRET</label><input type="text" class="ent-siret" placeholder="000 000 000 00000"><button type="button" class="btn btn-outline btn-sm" style="margin-top:6px;width:100%;" onclick="verifierEntreprise(this)">&#128269; Verifier au registre officiel</button></div>'    + '</div>'    + '<div class="form-row">'    + '<div class="field"><label>Signataire (nom + qualite)</label><input type="text" class="ent-contact" placeholder="Ex : COATMEUR Sebastien - Chef chantier"></div>'    + '<div class="field"><label>Effectif prevu</label><input type="number" class="ent-effectif" placeholder="Ex : 4" min="1"></div>'    + '</div>'    + '<div class="form-row">'    + '<div class="field"><label>Date approx. d\'intervention (R.4532-38 3\u00b0)</label><input type="date" class="ent-dateInterv"></div>'    + '<div class="field"><label>Duree prevue des travaux</label><input type="text" class="ent-duree" placeholder="Ex : 3 semaines"></div>'    + '</div>'    + '<div class="form-row"><button type="button" class="btn btn-outline btn-sm" onclick="entAnnuaireSauverDepuisCarte(this)">&#128209; Enregistrer dans l\'annuaire</button></div>'    + '</div>';
   div.innerHTML = h;
   document.getElementById('entreprise-list').appendChild(div);
+  _remplirSelectAnnuaire(div.querySelector('.ent-annuaire-pick'), '');
   if (typeof icCarteEntreprise === 'function') icCarteEntreprise(div, type);
 }
 
@@ -2122,8 +2284,16 @@ function agrementSTAppliquer() {
     } else {
       sansParent.push(nom || r.fichier);
     }
+    // 08/12 (demande d'Alain, annuaire des entreprises) : la declaration de
+    // sous-traitance donne une identite fiable (nom, adresse, forme
+    // juridique, SIREN) -- autant verser directement cette fiche a
+    // l'annuaire pour qu'elle serve sur les PROCHAINS chantiers (le role et
+    // le lot, eux, restent propres a CETTE affaire, pas a l'annuaire).
+    var ficheAnn = annuaireEnregistrer({ nom: nom, adresse: adresse, formeSiren: (r.stForme || '') + (r.stSiren ? ' — SIREN ' + r.stSiren : '') });
+    var idHid = carte.querySelector('.ent-annuaire-id'); if (idHid) idHid.value = ficheAnn.id;
     n++;
   });
+  _rafraichirSelectsAnnuaire();
   icMajSelectsParent();
   icRegrouperEntreprises();
   var msg = n + ' sous-traitant(s) ajouté(s) — à vérifier (SIRET complet et contact à saisir) avant Enregistrer l\'affaire.';
@@ -2505,6 +2675,9 @@ function collectFormData() {
       duree: card.querySelector('.ent-duree') ? card.querySelector('.ent-duree').value : '',
       id: card.querySelector('.ent-id') ? card.querySelector('.ent-id').value : '',
       parent: card.querySelector('.ent-parent') ? card.querySelector('.ent-parent').value : '',
+      // 08/12 (annuaire des entreprises) : memorise la fiche annuaire liee,
+      // pour la retrouver/mettre a jour le select au rechargement de l'affaire.
+      annuaireId: card.querySelector('.ent-annuaire-id') ? card.querySelector('.ent-annuaire-id').value : '',
     });
   });
   return {
@@ -16481,6 +16654,9 @@ function icApresChargementEntreprises(ents) {
     var c = cartes[i]; if (!c) return;
     var hid = c.querySelector('.ent-id'); if (hid && ent.id) hid.value = ent.id;
     var sel = c.querySelector('.ent-parent'); if (sel) sel.setAttribute('data-parent', ent.parent || '');
+    // 08/12 (annuaire des entreprises) : reaffiche le lien vers l'annuaire.
+    var hidAnn = c.querySelector('.ent-annuaire-id'); if (hidAnn) hidAnn.value = ent.annuaireId || '';
+    var selAnn = c.querySelector('.ent-annuaire-pick'); if (selAnn && typeof _remplirSelectAnnuaire === 'function') _remplirSelectAnnuaire(selAnn, ent.annuaireId || '');
   });
   icMajSelectsParent();
   icRegrouperEntreprises();
