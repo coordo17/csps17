@@ -1598,28 +1598,76 @@ function annuaireTrouver(nom, siret) {
   return parN[0] || null;
 }
 var _CHAMPS_ANNUAIRE = ['nom', 'adresse', 'tel', 'telFixe', 'mail', 'siret', 'contact', 'effectif', 'formeSiren'];
+// 08/12, suite (demande d'Alain : pouvoir retrouver une entreprise par le
+// nom d'un gerant/chef de chantier/autre) : un meme chantier n'a qu'un seul
+// champ "Signataire" par fiche, mais l'entreprise peut avoir ete rencontree
+// avec des interlocuteurs differents sur d'autres chantiers (gerant un
+// jour, chef de chantier un autre). On accumule donc TOUS les noms
+// distincts croises pour cette entreprise dans fiche.contacts (jamais
+// ecrase, seulement complete), independamment de fiche.contact (le premier
+// connu, garde pour l'affichage).
+function _normContactAnnuaire(s) {
+  return String(s || '').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
+}
+function _annuaireAjouterContact(fiche, nomContact) {
+  nomContact = String(nomContact || '').trim();
+  if (!nomContact) return;
+  if (!Array.isArray(fiche.contacts)) fiche.contacts = fiche.contact ? [fiche.contact] : [];
+  var norm = _normContactAnnuaire(nomContact);
+  var deja = fiche.contacts.some(function (c) { return _normContactAnnuaire(c) === norm; });
+  if (!deja) fiche.contacts.push(nomContact);
+}
 // Cree ou complete une fiche annuaire. Ne complete que les champs fournis et
 // non vides -- n'ecrase jamais une valeur deja presente dans l'annuaire par
 // une valeur vide, et ne remplace jamais une valeur deja renseignee par une
 // autre (mise a jour additive uniquement, coherent avec le reste de l'appli).
+// Le contact (gerant/chef de chantier/autre) est traite a part : accumule
+// dans contacts[] plutot qu'ecrase, voir _annuaireAjouterContact ci-dessus.
 function annuaireEnregistrer(champs) {
   var existant = annuaireTrouver(champs.nom, champs.siret);
   if (existant) {
-    _CHAMPS_ANNUAIRE.forEach(function (f) { if (champs[f] && !existant[f]) existant[f] = champs[f]; });
+    _CHAMPS_ANNUAIRE.forEach(function (f) { if (f !== 'contact' && champs[f] && !existant[f]) existant[f] = champs[f]; });
+    if (!existant.contact && champs.contact) existant.contact = champs.contact;
+    _annuaireAjouterContact(existant, champs.contact);
     sauverAnnuaire();
     return existant;
   }
   var fiche = { id: 'ann-' + Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36) };
   _CHAMPS_ANNUAIRE.forEach(function (f) { fiche[f] = champs[f] || ''; });
+  fiche.contacts = [];
+  _annuaireAjouterContact(fiche, champs.contact);
   annuaireEntreprises.push(fiche);
   sauverAnnuaire();
   return fiche;
+}
+// 08/12, demande d'Alain : "fait un bouton mise a jour des entreprises pour
+// mettre toutes les entreprises de tous les chantiers sans jamais de
+// doublon". Parcourt le stockage global `affaires` (TOUS les chantiers,
+// pas seulement celui ouvert) et reutilise annuaireEnregistrer -- meme
+// logique de fusion (SIRET fiable, sinon nom normalise exact) que partout
+// ailleurs dans l'annuaire : jamais de doublon, jamais d'ecrasement d'une
+// valeur deja connue.
+function annuaireImporterTousChantiers() {
+  var avant = annuaireEntreprises.length;
+  var nLus = 0;
+  (affaires || []).forEach(function (aff) {
+    (aff.entreprises || []).forEach(function (e) {
+      if (!e || !e.nom) return;
+      annuaireEnregistrer({ nom: e.nom, adresse: e.adresse, tel: e.tel, telFixe: e.telFixe, mail: e.mail, siret: e.siret, contact: e.contact, effectif: e.effectif });
+      nLus++;
+    });
+  });
+  var nouvelles = annuaireEntreprises.length - avant;
+  _rafraichirSelectsAnnuaire();
+  _rendreModalAnnuaire();
+  showToast(nLus + ' fiche(s) entreprise lue(s) sur ' + (affaires || []).length + ' chantier(s) \u2014 ' + nouvelles + ' nouvelle(s) dans l\'annuaire, le reste fusionne sans doublon.', 'success');
 }
 function _remplirSelectAnnuaire(sel, selectedId) {
   if (!sel) return;
   var opts = '<option value="">\u2014 choisir dans l\'annuaire (optionnel) \u2014</option>';
   annuaireEntreprises.slice().sort(function (a, b) { return (a.nom || '').localeCompare(b.nom || ''); }).forEach(function (e) {
-    opts += '<option value="' + icEscAttr(e.id) + '"' + (e.id === selectedId ? ' selected' : '') + '>' + icEscAttr(e.nom || '(sans nom)') + (e.siret ? ' \u2014 ' + icEscAttr(e.siret) : '') + '</option>';
+    var contacts = (e.contacts && e.contacts.length) ? e.contacts : (e.contact ? [e.contact] : []);
+    opts += '<option value="' + icEscAttr(e.id) + '"' + (e.id === selectedId ? ' selected' : '') + '>' + icEscAttr(e.nom || '(sans nom)') + (e.siret ? ' \u2014 ' + icEscAttr(e.siret) : '') + (contacts.length ? ' (' + icEscAttr(contacts.join(', ')) + ')' : '') + '</option>';
   });
   sel.innerHTML = opts;
 }
@@ -1678,20 +1726,47 @@ function entAnnuaireSauverDepuisCarte(btn) {
 function ouvrirAnnuaireEntreprises() {
   _rendreModalAnnuaire();
 }
+// Recherche multi-criteres (demande d'Alain : nom d'entreprise, nom du/des
+// gerants/chef de chantier/autre, telephone, SIRET) -- sans accent/casse,
+// sur un texte combine precalcule par fiche (data-recherche).
+function _normRechercheAnnuaire(s) {
+  return String(s || '').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+}
+function _annuaireFiltrerModal() {
+  var champ = document.getElementById('annuaire-recherche');
+  var q = _normRechercheAnnuaire(champ ? champ.value : '');
+  var nVisibles = 0;
+  document.querySelectorAll('#modal-body [data-ann-id]').forEach(function (bloc) {
+    var texte = bloc.getAttribute('data-recherche') || '';
+    var visible = !q || texte.indexOf(q) >= 0;
+    bloc.style.display = visible ? '' : 'none';
+    if (visible) nVisibles++;
+  });
+  var compteur = document.getElementById('annuaire-compteur');
+  if (compteur) compteur.textContent = q ? (nVisibles + ' resultat(s)') : '';
+}
 function _rendreModalAnnuaire() {
   var liste = annuaireEntreprises.slice().sort(function (a, b) { return (a.nom || '').localeCompare(b.nom || ''); });
-  var html = '<p style="margin-bottom:10px;font-size:13px;">Identite reutilisable d\'un chantier a l\'autre (nom, adresse, contact, SIRET...). Le role (principale/sous-traitant/prestataire), le lot et les dates se choisissent quand vous rattachez l\'entreprise a un chantier precis, pas ici.</p>'
-    + '<div style="max-height:50vh;overflow-y:auto;">';
-  if (!liste.length) html += '<p style="color:var(--text-light);font-size:13px;">Annuaire vide pour l\'instant. Il se remplit au fur et a mesure : depuis une fiche entreprise d\'un chantier (bouton \u00abEnregistrer dans l\'annuaire\u00bb), ou via le depot de declarations de sous-traitance.</p>';
+  var html = '<p style="margin-bottom:10px;font-size:13px;">Identite reutilisable d\'un chantier a l\'autre (nom, adresse, contact(s), SIRET...). Le role (principale/sous-traitant/prestataire), le lot et les dates se choisissent quand vous rattachez l\'entreprise a un chantier precis, pas ici.</p>'
+    + '<div style="display:flex;gap:8px;align-items:center;margin-bottom:10px;flex-wrap:wrap;">'
+    + '<button type="button" class="btn btn-primary btn-sm" onclick="annuaireImporterTousChantiers()">&#128260; Mise \u00e0 jour des entreprises (tous les chantiers, sans doublon)</button>'
+    + '<input type="text" id="annuaire-recherche" placeholder="Rechercher : nom, g\u00e9rant / chef de chantier / autre, t\u00e9l\u00e9phone, SIRET..." oninput="_annuaireFiltrerModal()" style="flex:1;min-width:220px;padding:8px;border:1px solid var(--border);border-radius:6px;font-family:inherit;font-size:13px;">'
+    + '<span id="annuaire-compteur" style="font-size:12px;color:var(--text-light);"></span>'
+    + '</div>'
+    + '<div style="max-height:45vh;overflow-y:auto;">';
+  if (!liste.length) html += '<p style="color:var(--text-light);font-size:13px;">Annuaire vide pour l\'instant. Cliquez \u00abMise \u00e0 jour des entreprises\u00bb pour le remplir depuis tous les chantiers deja saisis, ou alimentez-le au fil de l\'eau (bouton \u00abEnregistrer dans l\'annuaire\u00bb sur une fiche entreprise, ou d\u00e9p\u00f4t de d\u00e9clarations de sous-traitance).</p>';
   liste.forEach(function (e) {
-    html += '<div style="border:1px solid var(--border);border-radius:8px;padding:10px;margin-bottom:8px;" data-ann-id="' + icEscAttr(e.id) + '">'
+    var contacts = (e.contacts && e.contacts.length) ? e.contacts : (e.contact ? [e.contact] : []);
+    var recherche = _normRechercheAnnuaire([e.nom, e.siret, e.tel, e.telFixe, e.mail, contacts.join(' ')].join(' '));
+    html += '<div style="border:1px solid var(--border);border-radius:8px;padding:10px;margin-bottom:8px;" data-ann-id="' + icEscAttr(e.id) + '" data-recherche="' + icEscAttr(recherche) + '">'
       + '<div class="form-row"><div class="field"><label>Raison sociale</label><input type="text" class="ann-ed-nom" value="' + icEscAttr(e.nom) + '"></div>'
       + '<div class="field"><label>SIRET</label><input type="text" class="ann-ed-siret" value="' + icEscAttr(e.siret) + '"></div></div>'
       + '<div class="form-row"><div class="field"><label>Adresse</label><input type="text" class="ann-ed-adresse" value="' + icEscAttr(e.adresse) + '"></div></div>'
       + '<div class="form-row"><div class="field"><label>Tel</label><input type="tel" class="ann-ed-tel" value="' + icEscAttr(e.tel) + '"></div>'
       + '<div class="field"><label>Mail</label><input type="email" class="ann-ed-mail" value="' + icEscAttr(e.mail) + '"></div></div>'
-      + '<div class="form-row"><div class="field"><label>Signataire habituel</label><input type="text" class="ann-ed-contact" value="' + icEscAttr(e.contact) + '"></div>'
+      + '<div class="form-row"><div class="field"><label>Signataire habituel (g\u00e9rant / chef de chantier / autre)</label><input type="text" class="ann-ed-contact" value="' + icEscAttr(e.contact) + '"></div>'
       + '<div class="field" style="flex:0 0 auto;align-self:flex-end;"><button type="button" class="btn btn-outline btn-sm" style="color:#b91c1c;border-color:#fca5a5;" onclick="_annuaireSupprimerFiche(\'' + e.id + '\')">&#128465; Supprimer</button></div></div>'
+      + (contacts.length > 1 ? '<p style="font-size:11px;color:var(--text-light);margin:2px 0 0;">Autres interlocuteurs connus pour cette entreprise (chantiers precedents) : ' + icEscAttr(contacts.join(', ')) + '</p>' : '')
       + '</div>';
   });
   html += '</div><button type="button" class="btn btn-outline btn-sm" style="margin-top:6px;" onclick="_annuaireAjouterFicheVierge()">+ Nouvelle fiche</button>';
@@ -1719,7 +1794,10 @@ function _annuaireAppliquerModal(conserveSeulement) {
     if (!fiche) return;
     var v = function (cls) { var el = bloc.querySelector('.' + cls); return el ? el.value : ''; };
     fiche.nom = v('ann-ed-nom'); fiche.siret = v('ann-ed-siret'); fiche.adresse = v('ann-ed-adresse');
-    fiche.tel = v('ann-ed-tel'); fiche.mail = v('ann-ed-mail'); fiche.contact = v('ann-ed-contact');
+    fiche.tel = v('ann-ed-tel'); fiche.mail = v('ann-ed-mail');
+    var contactSaisi = v('ann-ed-contact');
+    fiche.contact = contactSaisi;
+    _annuaireAjouterContact(fiche, contactSaisi); // 08/12 : garde aussi ce nom dans la liste cumulee pour la recherche
   });
   sauverAnnuaire();
   if (!conserveSeulement) { _rafraichirSelectsAnnuaire(); showToast('Annuaire des entreprises enregistre.', 'success'); }
