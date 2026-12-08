@@ -984,6 +984,8 @@
               <input type="file" id="planning-import-input" accept=".pdf" style="display:none;" onchange="planningFichierChoisi(event)">
               <button type="button" class="btn btn-outline btn-sm" onclick="entrepriseChoisirFichier()">&#128231; Importer une entreprise (fichier)</button>
               <input type="file" id="entreprise-import-input" accept=".pdf,.docx,.txt,.eml" style="display:none;" onchange="entrepriseFichierChoisi(event)">
+              <button type="button" class="btn btn-outline btn-sm" onclick="agrementSTChoisirFichiers()">&#128203; D&eacute;claration(s) de sous-traitance</button>
+              <input type="file" id="agrement-st-import-input" accept=".pdf,.docx" multiple style="display:none;" onchange="agrementSTFichiersChoisis(event)">
               <button type="button" class="btn btn-outline btn-sm" onclick="proposerLotsDepuisCBT()">&#129521; Proposer les lots (CBT)</button>
             </div>
             <p style="font-size:11px;color:var(--text-light);margin-top:6px;">Lit le tableau d'un planning PDF (type export MS Project) et propose une Date d'intervention + Duree par entreprise, par rapprochement de mots-cles avec son lot. Aucune IA — lecture du texte du PDF uniquement. Vous validez/corrigez chaque ligne avant application.</p>
@@ -1961,6 +1963,172 @@ async function entrepriseFichierChoisi(event) {
   } catch (err) {
     showToast('Erreur lecture : ' + err.message, 'error');
   }
+}
+
+// ============================================================================
+// Depot "Declaration(s) de sous-traitance" (08/12, demande d'Alain : "je
+// voudrais avoir un depot possible qui lise les documents pour remplir
+// directement et correctement les fiches sous-traitant de CSPS17", apres
+// lecture de 6 demandes d'agrement reelles -- Auray + St-Mars-la-Briere,
+// meme titulaire et memes 3 sous-traitants sur les deux chantiers).
+//
+// Contrairement a l'import generique "Importer une entreprise (fichier)"
+// (ci-dessus, regex large, cree toujours une carte "Principale") : ce depot
+// est specifique au document type "DEMANDE D'AGREMENT DE SOUS-TRAITANCE"
+// (entete verifie sur les 6 PDF reels), dont la structure est fixe (une
+// ligne de valeur sous chaque intitule) -- capturee avec captureBruteEntre/
+// lignesDe, deja utilises pour l'entete du PGC/Fiche affaire plus loin dans
+// ce fichier (ces 2 fonctions sont des "function" hoistees, donc utilisables
+// ici avant leur definition textuelle).
+//
+// Deux choses que l'import generique ne fait pas et qui sont le coeur de la
+// demande d'Alain :
+//  1. Plusieurs fichiers a la fois (il en recoit plusieurs par chantier).
+//  2. Rattachement automatique au bon "Entrepreneur - Titulaire du Lot"
+//     (recherche parmi les entreprises deja saisies dans l'affaire ouverte,
+//     par rapprochement de nom) -- jamais invente : si aucune correspondance
+//     unique n'est trouvee, le select "Rattacher a" reste vide et Alain doit
+//     choisir lui-meme.
+// Toujours sans IA (motifs de texte) ; toujours une carte Sous-traitant PRE-
+// REMPLIE a verifier/corriger dans la modale AVANT creation (rien n'est cree
+// tant qu'Alain n'a pas clique "Ajouter").
+// ============================================================================
+function sembleAgrementSousTraitance(texte) {
+  return /demande\s+d['’]agr[ée]ment\s+de\s+sous[\s-]*traitance|agr[ée]ment\s+du\s+sous[\s-]*traitant/i.test(texte || '');
+}
+function extraireIdentificationAgrementST(texte) {
+  texte = texte || '';
+  var out = { lot: '', titulaireNom: '', titulaireAdresse: '', stNom: '', stForme: '', stSiren: '', stAdresse: '', prestation: '' };
+  out.lot = (lignesDe(captureBruteEntre(texte, 'Lot concerné', ['Entrepreneur'], 150))[0] || '').trim();
+  var ligneTit = (lignesDe(captureBruteEntre(texte, 'Titulaire du Lot', ['Monsieur', 'Conformément'], 220))[0] || '').trim();
+  // Forme vue sur les 6 PDF reels : "NOM – ADRESSE" (tiret moyen/long
+  // entoure d'espaces) -- on coupe sur le premier separateur de ce type.
+  var mTit = ligneTit.match(/^(.*?)\s[–—-]\s(.*)$/);
+  if (mTit) { out.titulaireNom = mTit[1].trim(); out.titulaireAdresse = mTit[2].trim(); }
+  else { out.titulaireNom = ligneTit; }
+  out.stNom = (lignesDe(captureBruteEntre(texte, 'dénomination sociale du sous-traitant', ['Forme juridique'], 150))[0] || '').trim();
+  out.stForme = (lignesDe(captureBruteEntre(texte, 'Forme juridique', ['SIREN'], 60))[0] || '').trim();
+  var sirenBrut = (lignesDe(captureBruteEntre(texte, 'SIREN', ['tablissement ou du siège social', 'Adresse de l'], 60))[0] || '').replace(/[^\d]/g, '');
+  out.stSiren = sirenBrut ? sirenBrut.replace(/(\d{3})(?=\d)/g, '$1 ').trim() : '';
+  out.stAdresse = (lignesDe(captureBruteEntre(texte, 'tablissement ou du siège social', ['A qui nous avons', 'Nature de la prestation'], 220))[0] || '').trim();
+  out.prestation = (lignesDe(captureBruteEntre(texte, 'Nature de la prestation', ['Selon un contrat', 'Ses conditions'], 220))[0] || '').trim();
+  return out;
+}
+function _normNomEntAgrementST(s) {
+  return String(s || '').toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+}
+// Rattachement automatique : uniquement si UNE SEULE carte existante (hors
+// prestataires) correspond au nom du titulaire -- jamais de choix parmi
+// plusieurs candidats, jamais invente.
+function agrementSTTrouverParentId(titulaireNom) {
+  var cible = _normNomEntAgrementST(titulaireNom);
+  if (!cible) return '';
+  var candidats = icCartes().filter(function (c) {
+    if (icCarteVal(c, 'ent-type') === 'prestataire') return false;
+    var nom = _normNomEntAgrementST(icCarteVal(c, 'ent-nom'));
+    if (!nom) return false;
+    return nom === cible || nom.indexOf(cible) >= 0 || cible.indexOf(nom) >= 0;
+  });
+  return candidats.length === 1 ? icCarteVal(candidats[0], 'ent-id') : '';
+}
+function agrementSTChoisirFichiers() {
+  var input = document.getElementById('agrement-st-import-input');
+  if (input) input.click();
+}
+async function agrementSTFichiersChoisis(event) {
+  var files = Array.prototype.slice.call(event.target.files || []);
+  event.target.value = '';
+  if (!files.length) return;
+  showToast('Lecture de ' + files.length + ' déclaration(s)...', 'success');
+  var resultats = [];
+  for (var i = 0; i < files.length; i++) {
+    var file = files[i];
+    try {
+      var texte = await extraireTexteFichier(file);
+      if (!texte || texte.replace(/\s/g, '').length < 20) throw new Error('Texte illisible (document scanné sans OCR exploitable, ou fichier vide).');
+      var infos = extraireIdentificationAgrementST(texte);
+      resultats.push({
+        fichier: file.name,
+        reconnu: sembleAgrementSousTraitance(texte),
+        lot: infos.lot, titulaireNom: infos.titulaireNom, titulaireAdresse: infos.titulaireAdresse,
+        stNom: infos.stNom, stForme: infos.stForme, stSiren: infos.stSiren, stAdresse: infos.stAdresse,
+        prestation: infos.prestation,
+        parentId: agrementSTTrouverParentId(infos.titulaireNom)
+      });
+    } catch (err) {
+      resultats.push({ fichier: file.name, erreur: err.message });
+    }
+  }
+  ouvrirModalAgrementST(resultats);
+}
+function _optionsRattachementAgrementST(selectedId) {
+  var opts = '<option value="">— à rattacher —</option>';
+  icCartes().forEach(function (c) {
+    if (icCarteVal(c, 'ent-type') === 'prestataire') return;
+    var id = icCarteVal(c, 'ent-id');
+    opts += '<option value="' + icEscAttr(id) + '"' + (id === selectedId ? ' selected' : '') + '>'
+      + icEscAttr(icCarteVal(c, 'ent-nom') || '(sans nom)') + (icCarteVal(c, 'ent-lot') ? ' — ' + icEscAttr(icCarteVal(c, 'ent-lot')) : '') + '</option>';
+  });
+  return opts;
+}
+function ouvrirModalAgrementST(resultats) {
+  window._agrementSTResultats = resultats;
+  var html = '<p style="margin-bottom:10px;font-size:13px;">Chaque ligne créera une fiche Sous-traitant (nom, lot, adresse, rattachement). Rien n\'est enregistré tant que vous ne cliquez pas «Ajouter» — vérifiez/corrigez d\'abord.</p>';
+  resultats.forEach(function (r, idx) {
+    if (r.erreur) {
+      html += '<div style="border:1px solid #fca5a5;background:#fef2f2;border-radius:8px;padding:10px;margin-bottom:10px;"><b>' + icEscAttr(r.fichier) + '</b> — non lu : ' + icEscAttr(r.erreur) + '</div>';
+      return;
+    }
+    html += '<div style="border:1px solid ' + (r.reconnu ? 'var(--border)' : '#f59e0b') + ';border-radius:8px;padding:10px;margin-bottom:10px;">'
+      + '<label style="display:flex;align-items:center;gap:6px;margin-bottom:8px;"><input type="checkbox" class="agrst-cb" data-idx="' + idx + '" ' + (r.reconnu ? 'checked' : '') + '> <b>' + icEscAttr(r.fichier) + '</b>'
+      + (r.reconnu ? '' : ' <span style="color:#b45309;font-size:11px;">(entête «demande d\'agrément de sous-traitance» non repéré — à vérifier)</span>') + '</label>'
+      + '<div class="form-row"><div class="field"><label>Raison sociale sous-traitant</label><input type="text" class="agrst-nom" data-idx="' + idx + '" value="' + icEscAttr(r.stNom) + '"></div>'
+      + '<div class="field"><label>Lot / prestation</label><input type="text" class="agrst-lot" data-idx="' + idx + '" value="' + icEscAttr(r.lot || r.prestation) + '"></div></div>'
+      + '<div class="form-row"><div class="field"><label>Adresse</label><input type="text" class="agrst-adresse" data-idx="' + idx + '" value="' + icEscAttr(r.stAdresse) + '"></div>'
+      + '<div class="field"><label>Forme juridique / SIREN (lecture seule — SIRET complet à vérifier ensuite)</label><input type="text" readonly style="background:#f3f4f6;" value="' + icEscAttr((r.stForme || '') + (r.stSiren ? ' — SIREN ' + r.stSiren : '')) + '"></div></div>'
+      + '<div class="form-row"><div class="field"><label>Rattacher à (titulaire du lot détecté : «' + icEscAttr(r.titulaireNom || '?') + '»)</label>'
+      + '<select class="agrst-parent" data-idx="' + idx + '">' + _optionsRattachementAgrementST(r.parentId) + '</select>'
+      + (r.parentId ? '' : '<div style="font-size:11px;color:#b45309;margin-top:2px;">Aucune correspondance automatique dans les entreprises déjà saisies — choisissez le titulaire.</div>') + '</div></div>'
+      + '</div>';
+  });
+  openDocModal('Déclaration(s) de sous-traitance — vérifier avant ajout', html, 'Ajouter les sous-traitants cochés', agrementSTAppliquer);
+}
+function agrementSTAppliquer() {
+  var resultats = window._agrementSTResultats || [];
+  var n = 0, sansParent = [];
+  document.querySelectorAll('.agrst-cb').forEach(function (cb) {
+    if (!cb.checked) return;
+    var idx = parseInt(cb.getAttribute('data-idx'), 10);
+    var r = resultats[idx];
+    if (!r) return;
+    var elN = document.querySelector('.agrst-nom[data-idx="' + idx + '"]');
+    var elL = document.querySelector('.agrst-lot[data-idx="' + idx + '"]');
+    var elA = document.querySelector('.agrst-adresse[data-idx="' + idx + '"]');
+    var elP = document.querySelector('.agrst-parent[data-idx="' + idx + '"]');
+    var nom = (elN ? elN.value : '') || r.stNom;
+    var lot = (elL ? elL.value : '') || r.lot;
+    var adresse = (elA ? elA.value : '') || r.stAdresse;
+    var parentId = elP ? elP.value : '';
+    addEntreprise('sous-traitant');
+    var cartes = document.querySelectorAll('#entreprise-list .entreprise-card');
+    var carte = cartes[cartes.length - 1];
+    var cNom = carte.querySelector('.ent-nom'); if (cNom) cNom.value = nom;
+    var cLot = carte.querySelector('.ent-lot'); if (cLot) cLot.value = lot;
+    var cAdr = carte.querySelector('.ent-adresse'); if (cAdr) cAdr.value = adresse;
+    if (parentId) {
+      icMajSelectsParent();
+      var selParent = carte.querySelector('.ent-parent');
+      if (selParent) { selParent.value = parentId; selParent.setAttribute('data-parent', parentId); }
+    } else {
+      sansParent.push(nom || r.fichier);
+    }
+    n++;
+  });
+  icMajSelectsParent();
+  icRegrouperEntreprises();
+  var msg = n + ' sous-traitant(s) ajouté(s) — à vérifier (SIRET complet et contact à saisir) avant Enregistrer l\'affaire.';
+  if (sansParent.length) msg += ' Sans rattachement choisi : ' + sansParent.join(', ') + '.';
+  showToast(msg, sansParent.length ? 'error' : 'success');
 }
 
 // ============================================================================
@@ -3385,7 +3553,17 @@ var TYPE_MOTS_CLES_VRAC = [
   // CBT (05/11, demande d'Alain) : cahier des besoins techniques (un par
   // lot/entreprise), seul type dont le contenu est lu (voir ouvrirFaitsCBT) --
   // tous les autres types ci-dessus ne sont reconnus que par leur nom.
-  ['CBT', ['cbt', 'cahier des besoins', 'cahier des charges techniques']]
+  ['CBT', ['cbt', 'cahier des besoins', 'cahier des charges techniques']],
+  // 08/12 (demande d'Alain : 6 "declarations de sous-traitance" recues,
+  // Auray + St-Mars-la-Briere) : demande d'agrement de sous-traitance,
+  // nommees "<ST> demande agrement - Signee.pdf" / "<ST> demande d'agrement
+  // - <chantier> - Signee.pdf". Reconnues cote nom par "agrement" (sans
+  // accent apres normFichierClassement) -- aucun autre type existant ne
+  // contient ce mot. Lues par le nouveau depot dedie (agrementSTFichiersChoisis)
+  // qui en extrait les champs (voir extraireIdentificationAgrementST) ; cette
+  // entree sert surtout a ce qu'un import en vrac (dossier entier) les range
+  // dans la bonne case au lieu de "non reconnus".
+  ['AGREMENT_ST', ['agrement']]
 ];
 function normFichierClassement(s) {
   return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
@@ -3468,7 +3646,12 @@ var TYPE_MOTS_CLES_CONTENU = [
   ['PLANS', ['plan de masse', 'plan d\'implantation', 'plan d\'installation de chantier', 'plan de situation', 'coupe terrain', 'coupe batiment', 'elevation', 'elevations']],
   ['PPSPS', ['plan particulier de securite et de protection de la sante']],
   ['CRMOA', ['compte rendu de reunion']],
-  ['CBT', ['cahier des besoins techniques', 'cahier des clauses techniques particulieres']]
+  ['CBT', ['cahier des besoins techniques', 'cahier des clauses techniques particulieres']],
+  // 08/12, meme demande que ci-dessus (TYPE_MOTS_CLES_VRAC) : reconnaissance
+  // par CONTENU, au cas ou le nom de fichier ne porte pas "agrement" (mail
+  // renomme, export...). En-tete standard du document type Trialissimmo/
+  // Alkar verifie sur les 6 fichiers reels d'Alain.
+  ['AGREMENT_ST', ["demande d'agrement de sous-traitance", 'agrement de sous-traitance']]
 ];
 // Lecture allegee (pas d'OCR, debut du document seulement) : destinee au
 // classement, pas a l'extraction des faits (qui relit le fichier en entier
