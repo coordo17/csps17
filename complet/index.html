@@ -11735,7 +11735,7 @@ function _tableauMiseEnCommunNatif(mec, faits) {
   var labels = {};
   MEC_MOYENS.forEach(function(m){ labels[m[0]] = m[1]; });
   var b = wP('Mise en commun des moyens (R.4532-44, 3°)', {b:true, sz:19, spacing:40});
-  function modalite(it, texteValide) {
+  function modalite(it, texteValide, cle) {
     // [03/12, demande d'Alain] Si un texte a ete valide dans l'assistant de
     // depouillement pour ce moyen (loi +, le cas echeant, recommandation
     // CNAMTS/OPPBTP applicable, ou passage reellement repere dans un CBT),
@@ -11743,6 +11743,16 @@ function _tableauMiseEnCommunNatif(mec, faits) {
     // phrase generique ci-dessous, qui ne sert plus alors que de repli
     // pour un moyen dont le champ "mec_*" n'a encore jamais ete valide.
     if (texteValide) return texteValide;
+    // [08/12, correction d'Alain : "c'est la MOA qui doit l'eau pas le
+    // CSPS"] Pour l'eau specifiquement, le repli generique ci-dessous
+    // ("les modalites seront definies avec le coordonnateur SPS") est
+    // trompeur : le raccordement du chantier au reseau d'eau potable est
+    // une obligation du MAITRE D'OUVRAGE (art. R.4533-1, deja rappele en
+    // "VRD prealable"), pas une mission du CSPS -- celui-ci ne fait que
+    // coordonner une eventuelle mutualisation ENTRE entreprises, une fois
+    // ce raccordement en place. Repli specifique a ce moyen, les autres
+    // (grue, echafaudage...) gardent le repli generique ci-dessous.
+    if ((!it || !it.statut) && cle === 'eau') return 'Aucune mutualisation mentionnée pour ce moyen à ce jour. Le raccordement du chantier au réseau d\'eau potable relève du maître d\'ouvrage (art. R.4533-1 du Code du travail) ; si un besoin de mutualisation entre entreprises apparaît en cours de chantier, les modalités seront définies avec le coordonnateur SPS.';
     // [Portage PGC, pt.4 liste du 26/11 -- demande d'Alain : le tableau doit
     // toujours se remplir, comme chez Harmo, meme sans saisie manuelle. Le
     // repli ci-dessous est un constat neutre ("rien de mentionne a ce jour"),
@@ -11754,7 +11764,7 @@ function _tableauMiseEnCommunNatif(mec, faits) {
     if (it.statut === 'adefinir') return 'À définir en phase de préparation de chantier, en concertation avec le coordonnateur SPS.';
     return 'Chaque entreprise met en œuvre et entretient son propre matériel — aucune mutualisation prévue à ce jour.';
   }
-  var lignes = MEC_MOYENS.map(function(m){ return [labels[m[0]], modalite(mec[m[0]], (faits['mec_' + m[0]] || '').trim())]; });
+  var lignes = MEC_MOYENS.map(function(m){ return [labels[m[0]], modalite(mec[m[0]], (faits['mec_' + m[0]] || '').trim(), m[0])]; });
   b += wTable(['Moyen', 'Modalité retenue'], lignes, [3200, 5800]);
   return b;
 }
