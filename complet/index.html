@@ -6099,7 +6099,18 @@ var CHAMPS_ASSISTANT_DEPOUILLEMENT = [
       // chimiques et la separation stricte vestiaires/refectoires (distincte
       // de la separation hommes/femmes, deja couverte par la suggestion
       // ci-dessus). Suggestion separee, cochable independamment.
-      { ref: 'Separation des locaux et WC chimiques (mesure PGC type, cf. PGC conception Saint-Mars-la-Briere)', texte: "Les vestiaires et le réfectoire sont des locaux distincts, sans communication directe entre eux. Les WC chimiques sont strictement interdits sur le chantier." }
+      { ref: 'Separation des locaux et WC chimiques (mesure PGC type, cf. PGC conception Saint-Mars-la-Briere)', texte: "Les vestiaires et le réfectoire sont des locaux distincts, sans communication directe entre eux. Les WC chimiques sont strictement interdits sur le chantier." },
+      // 08/12 (demande d'Alain, cas Auray : "les sanitaires, refectoire et
+      // autres sont dans les locaux existants et mis a disposition des
+      // entreprises de construction") : cas distinct des deux suggestions
+      // ci-dessus, qui supposent des installations provisoires montees pour
+      // le chantier -- ici le site dispose deja de locaux en dur (agence en
+      // exploitation) mis a disposition des entreprises, rien a installer.
+      // Suggestion separee, cochable independamment, jamais choisie a la
+      // place des deux premieres (un chantier peut n'avoir que des
+      // installations provisoires, que des locaux existants, ou un melange
+      // selon les phases).
+      { ref: 'Base vie en locaux existants mis à disposition (cas site en exploitation)', texte: "Les sanitaires, le réfectoire et les autres installations destinées au personnel sont mis à disposition des entreprises intervenantes dans les locaux existants de l'exploitant, à usage partagé avec son propre personnel." }
     ] },
   // 07/12 (demande d'Alain, meme comparatif) : le CBT dit souvent QUI
   // evacue les dechets, mais jamais ce qui se passe en cas de
