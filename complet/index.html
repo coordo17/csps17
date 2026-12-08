@@ -12978,18 +12978,35 @@ function osmAdresseDepuisTags(tags){
   return parts.join(' ');
 }
 
+// Plusieurs serveurs Overpass (OpenStreetMap) publics et gratuits, essayes
+// l'un apres l'autre -- le serveur principal overpass-api.de est souvent
+// surcharge (erreurs 502/504 frequentes aux heures de pointe), les miroirs
+// servent de secours automatique sans intervention d'Alain.
+var OVERPASS_SERVEURS = [
+  'https://overpass-api.de/api/interpreter',
+  'https://overpass.kumi.systems/api/interpreter',
+  'https://lz4.overpass-api.de/api/interpreter',
+  'https://overpass.osm.ch/api/interpreter'
+];
+
 async function chercherHopitauxProchesOSM(lat, lon, rayonMetres){
   rayonMetres = rayonMetres || 25000;
   var q = '[out:json][timeout:20];(node["amenity"="hospital"](around:' + rayonMetres + ',' + lat + ',' + lon + ');way["amenity"="hospital"](around:' + rayonMetres + ',' + lat + ',' + lon + '));out center 20;';
-  var r = await fetch('https://overpass-api.de/api/interpreter', { method: 'POST', body: 'data=' + encodeURIComponent(q) });
-  if(!r.ok) throw new Error('recherche des etablissements (OpenStreetMap) indisponible (' + r.status + ')');
-  var j = await r.json();
-  var elements = (j && j.elements) || [];
-  return elements.map(function(e){
-    var c = e.type === 'node' ? { lat: e.lat, lon: e.lon } : (e.center || null);
-    if(!c || !e.tags || !e.tags.name) return null;
-    return { nom: e.tags.name, lat: c.lat, lon: c.lon, adresse: osmAdresseDepuisTags(e.tags) };
-  }).filter(Boolean);
+  var derniereErreur = null;
+  for(var i = 0; i < OVERPASS_SERVEURS.length; i++){
+    try {
+      var r = await fetch(OVERPASS_SERVEURS[i], { method: 'POST', body: 'data=' + encodeURIComponent(q) });
+      if(!r.ok) { derniereErreur = new Error('serveur ' + (i+1) + '/' + OVERPASS_SERVEURS.length + ' en erreur (' + r.status + ')'); continue; }
+      var j = await r.json();
+      var elements = (j && j.elements) || [];
+      return elements.map(function(e){
+        var c = e.type === 'node' ? { lat: e.lat, lon: e.lon } : (e.center || null);
+        if(!c || !e.tags || !e.tags.name) return null;
+        return { nom: e.tags.name, lat: c.lat, lon: c.lon, adresse: osmAdresseDepuisTags(e.tags) };
+      }).filter(Boolean);
+    } catch(e){ derniereErreur = e; }
+  }
+  throw new Error('recherche des etablissements (OpenStreetMap) indisponible — ' + OVERPASS_SERVEURS.length + ' serveur(s) essaye(s) (' + (derniereErreur && derniereErreur.message ? derniereErreur.message : 'echec reseau') + ')');
 }
 
 function distanceHaversineKm(lat1, lon1, lat2, lon2){
@@ -13004,6 +13021,7 @@ async function trajetRoutierOSRM(latA, lonA, latB, lonB){
   var r = await fetch(url);
   if(!r.ok) throw new Error('calcul d\'itineraire (OSRM) indisponible (' + r.status + ')');
   var j = await r.json();
+  if(j && j.code && j.code !== 'Ok') throw new Error('calcul d\'itineraire (OSRM) : ' + j.code);
   var route = j && j.routes && j.routes[0];
   return route ? { dureeSec: route.duration, distanceM: route.distance } : null;
 }
