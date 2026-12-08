@@ -857,7 +857,12 @@
             </div>
             <div class="form-row">
               <div class="field"><label>Point(s) de rassemblement</label><input type="text" id="chantier-point-rassemblement" placeholder="Ex : Parking nord, entree principale"></div>
-              <div class="field"><label>Etablissement de sante le plus proche</label><input type="text" id="chantier-hopital-proche" placeholder="Ex : CH Bretagne Atlantique, Vannes"></div>
+              <div class="field"><label>Etablissement de sante le plus proche</label><input type="text" id="chantier-hopital-proche" placeholder="Ex : CH Bretagne Atlantique, Vannes">
+                <div style="display:flex;flex-direction:column;gap:4px;margin-top:4px;">
+                  <button type="button" class="btn btn-outline btn-sm" onclick="calculerHopitalProche()" title="Geolocalise l'adresse du chantier, cherche les etablissements de sante alentour (OpenStreetMap) et calcule le vrai trajet routier (OSRM) vers chacun pour proposer le plus rapide, avec explication. Services publics gratuits, sans garantie de service -- a verifier avant d'enregistrer.">&#129517; Calculer automatiquement (trajet routier le plus court)</button>
+                  <button type="button" class="btn btn-outline btn-sm" onclick="ouvrirGoogleMapsHopital()" title="Ouvre Google Maps centre sur l'adresse du chantier pour une recherche et un choix manuels -- utile si le calcul automatique ne repond pas.">&#128506;&#65039; Ouvrir Google Maps (choix manuel)</button>
+                </div>
+              </div>
             </div>
           </div>
         </div>
@@ -12941,6 +12946,127 @@ function suggererOrganismesPrevention(){
   } else {
     showToast('Rien a suggerer : les champs sont deja renseignes (ou departement ' + orgPrev.departement + ' non couvert par les tables)', 'error');
   }
+}
+
+// [Etablissement de sante le plus proche - 08/12, demande d'Alain] Deux
+// outils complementaires au choix d'Alain selon le chantier (aucun n'est
+// impose, les deux boutons restent disponibles en permanence) :
+//  1) calculerHopitalProche() : calcul automatique -- geocodage (API Adresse
+//     du gouvernement), recherche des etablissements alentour (OpenStreetMap
+//     / Overpass), puis vrai trajet routier vers chacun (OSRM) pour retenir
+//     le plus rapide. Explique toujours son choix (nombre d'etablissements
+//     evalues, ecart avec le suivant). Services publics gratuits, sans cle
+//     et sans garantie de disponibilite -- echec gere proprement, jamais de
+//     lieu invente.
+//  2) ouvrirGoogleMapsHopital() : repli simple -- ouvre Google Maps centre
+//     sur l'adresse du chantier pour un choix manuel, si le calcul
+//     automatique ne repond pas ou si Alain prefere verifier lui-meme.
+// Ni l'un ni l'autre n'ecrase un champ deja rempli sans confirmation.
+
+async function geocoderAdresseBAN(adresse){
+  var r = await fetch('https://api-adresse.data.gouv.fr/search/?q=' + encodeURIComponent(adresse) + '&limit=1');
+  if(!r.ok) throw new Error('API Adresse indisponible (' + r.status + ')');
+  var j = await r.json();
+  var f = j && j.features && j.features[0];
+  if(!f) throw new Error('adresse non geolocalisee par l\'API Adresse du gouvernement');
+  return { lon: f.geometry.coordinates[0], lat: f.geometry.coordinates[1], label: f.properties && f.properties.label };
+}
+
+function osmAdresseDepuisTags(tags){
+  if(!tags) return '';
+  var parts = [tags['addr:housenumber'], tags['addr:street'], tags['addr:postcode'], tags['addr:city']].filter(Boolean);
+  return parts.join(' ');
+}
+
+async function chercherHopitauxProchesOSM(lat, lon, rayonMetres){
+  rayonMetres = rayonMetres || 25000;
+  var q = '[out:json][timeout:20];(node["amenity"="hospital"](around:' + rayonMetres + ',' + lat + ',' + lon + ');way["amenity"="hospital"](around:' + rayonMetres + ',' + lat + ',' + lon + '));out center 20;';
+  var r = await fetch('https://overpass-api.de/api/interpreter', { method: 'POST', body: 'data=' + encodeURIComponent(q) });
+  if(!r.ok) throw new Error('recherche des etablissements (OpenStreetMap) indisponible (' + r.status + ')');
+  var j = await r.json();
+  var elements = (j && j.elements) || [];
+  return elements.map(function(e){
+    var c = e.type === 'node' ? { lat: e.lat, lon: e.lon } : (e.center || null);
+    if(!c || !e.tags || !e.tags.name) return null;
+    return { nom: e.tags.name, lat: c.lat, lon: c.lon, adresse: osmAdresseDepuisTags(e.tags) };
+  }).filter(Boolean);
+}
+
+function distanceHaversineKm(lat1, lon1, lat2, lon2){
+  var R = 6371;
+  var dLat = (lat2 - lat1) * Math.PI / 180, dLon = (lon2 - lon1) * Math.PI / 180;
+  var a = Math.sin(dLat/2)*Math.sin(dLat/2) + Math.cos(lat1*Math.PI/180)*Math.cos(lat2*Math.PI/180)*Math.sin(dLon/2)*Math.sin(dLon/2);
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+async function trajetRoutierOSRM(latA, lonA, latB, lonB){
+  var url = 'https://router.project-osrm.org/route/v1/driving/' + lonA + ',' + latA + ';' + lonB + ',' + latB + '?overview=false';
+  var r = await fetch(url);
+  if(!r.ok) throw new Error('calcul d\'itineraire (OSRM) indisponible (' + r.status + ')');
+  var j = await r.json();
+  var route = j && j.routes && j.routes[0];
+  return route ? { dureeSec: route.duration, distanceM: route.distance } : null;
+}
+
+async function calculerHopitalProche(){
+  var elAdresse = document.getElementById('chantier-adresse');
+  var adresse = elAdresse ? elAdresse.value.trim() : '';
+  if(!adresse){ showToast('Renseignez d\'abord l\'adresse du chantier', 'error'); return; }
+  var elHP = document.getElementById('chantier-hopital-proche');
+  showToast('Geolocalisation du chantier...');
+  try {
+    var pos = await geocoderAdresseBAN(adresse);
+    showToast('Recherche des etablissements de sante alentour...');
+    var candidats = await chercherHopitauxProchesOSM(pos.lat, pos.lon);
+    if(!candidats.length){
+      showToast('Aucun etablissement trouve dans un rayon de 25 km autour du chantier — saisie manuelle necessaire', 'error');
+      return;
+    }
+    candidats.forEach(function(c){ c.distanceOiseau = distanceHaversineKm(pos.lat, pos.lon, c.lat, c.lon); });
+    candidats.sort(function(a,b){ return a.distanceOiseau - b.distanceOiseau; });
+    var aEvaluer = candidats.slice(0, 5);
+    showToast('Calcul du trajet routier vers ' + aEvaluer.length + ' etablissement(s)...');
+    for(var i = 0; i < aEvaluer.length; i++){
+      try { aEvaluer[i].trajet = await trajetRoutierOSRM(pos.lat, pos.lon, aEvaluer[i].lat, aEvaluer[i].lon); }
+      catch(e){ aEvaluer[i].trajet = null; }
+    }
+    var evalues = aEvaluer.filter(function(c){ return c.trajet; });
+    if(!evalues.length){
+      showToast('Etablissements trouves mais service d\'itineraire indisponible — reessayez ou utilisez "Ouvrir Google Maps"', 'error');
+      return;
+    }
+    evalues.sort(function(a,b){ return a.trajet.dureeSec - b.trajet.dureeSec; });
+    var meilleur = evalues[0];
+    var dureeMin = Math.round(meilleur.trajet.dureeSec / 60);
+    var distKm = (meilleur.trajet.distanceM / 1000).toFixed(1);
+    var texte = meilleur.nom + (meilleur.adresse ? ', ' + meilleur.adresse : '') + ' (' + distKm + ' km / ~' + dureeMin + ' min par la route depuis le chantier)';
+    var explication = 'Retenu parmi ' + evalues.length + ' etablissement(s) de sante evalue(s) dans un rayon de 25 km autour du chantier, ' +
+      'par trajet routier le plus court (donnees OpenStreetMap + calcul d\'itineraire OSRM). A verifier avant d\'enregistrer.';
+    if(evalues.length > 1){
+      var second = evalues[1];
+      explication += ' Ecarte : ' + second.nom + ' (~' + Math.round(second.trajet.dureeSec / 60) + ' min par la route).';
+    }
+    var remplacer = true;
+    if(elHP && elHP.value.trim()){
+      remplacer = confirm('Le champ contient deja :\n"' + elHP.value.trim() + '"\n\nLe remplacer par :\n"' + texte + '" ?');
+    }
+    if(remplacer && elHP){
+      elHP.value = texte;
+      elHP.style.background = '#fef3c7';
+      elHP.title = explication + ' (source : OpenStreetMap, peut etre incomplete ou datee).';
+    }
+    showToast((remplacer ? 'Propose : ' : 'Calcul (non applique) : ') + meilleur.nom + ' — ' + dureeMin + ' min par la route. ' + explication, 'success');
+  } catch(err){
+    showToast('Calcul automatique impossible (' + (err && err.message ? err.message : err) + ') — utilisez "Ouvrir Google Maps" ou saisissez manuellement', 'error');
+  }
+}
+
+function ouvrirGoogleMapsHopital(){
+  var elAdresse = document.getElementById('chantier-adresse');
+  var adresse = elAdresse ? elAdresse.value.trim() : '';
+  if(!adresse){ showToast('Renseignez d\'abord l\'adresse du chantier', 'error'); return; }
+  var url = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent('hopital pres de ' + adresse);
+  window.open(url, '_blank');
 }
 
 function genererPGCNatif(ref){
