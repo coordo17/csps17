@@ -6110,7 +6110,16 @@ var CHAMPS_ASSISTANT_DEPOUILLEMENT = [
       // place des deux premieres (un chantier peut n'avoir que des
       // installations provisoires, que des locaux existants, ou un melange
       // selon les phases).
-      { ref: 'Base vie en locaux existants mis à disposition (cas site en exploitation)', texte: "Les sanitaires, le réfectoire et les autres installations destinées au personnel sont mis à disposition des entreprises intervenantes dans les locaux existants de l'exploitant, à usage partagé avec son propre personnel." }
+      // [08/12, correction suite a la relecture du PGC de Fred Auray, section
+      // 4.1] : Fred ne dit PAS que tout est simplement mis a disposition --
+      // il distingue les installations generales du site occupe (restauration,
+      // besoins divers, raccordements eau/elec/chauffage/assainissement,
+      // laissees a disposition par le MOA) DES sanitaires de l'agence/
+      // exploitant, explicitement exclus par defaut, sauf accord ecrit
+      // prealable de l'exploitant -- accord dont l'existence n'est confirmee
+      // dans aucun document du dossier Auray a ce jour. Phrase reprise au plus
+      // pres de ce texte reel, remplace la version precedente trop absolue.
+      { ref: 'Base vie en locaux existants mis à disposition, sanitaires exclus sauf accord (cas site en exploitation)', texte: "Les installations du site occupé (restauration, besoins divers) sont laissées à disposition du chantier par le maître d'ouvrage, avec raccordements eau potable, électricité, chauffage et assainissement. Les sanitaires de l'agence/de l'exploitant ne sont toutefois pas mis à disposition du chantier, sauf accord écrit préalable de l'exploitant." }
     ] },
   // 07/12 (demande d'Alain, meme comparatif) : le CBT dit souvent QUI
   // evacue les dechets, mais jamais ce qui se passe en cas de
