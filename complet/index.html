@@ -12974,16 +12974,18 @@ async function geocoderAdresseBAN(adresse){
   return { lon: f.geometry.coordinates[0], lat: f.geometry.coordinates[1], label: f.properties && f.properties.label };
 }
 
-// [08/12 - demande d'Alain] Liste des hopitaux publics (CH/CHU/CHR, source
-// FINESS officielle data.gouv.fr, extraction du 12/05/2026) embarquee dans
-// l'appli (fichier data/hopitaux_finess.json) : plus aucun appel reseau en
-// direct pour cette recherche (fini les 502/400 du serveur public Overpass
+// [08/12 - demande d'Alain] Liste d'etablissements (CH/CHU/CHR publics,
+// source FINESS data.gouv.fr du 12/05/2026 + points d'accueil urgences
+// reels, source Enquete Urgences DREES 2023) embarquee dans l'appli
+// (fichier data/hopitaux_finess.json) : plus aucun appel reseau en direct
+// pour cette recherche (fini les 502/400 du serveur public Overpass
 // qu'Alain a rencontres). Chaque etablissement porte un indicateur
-// "u" (1 = autorisation "Medecine d'urgence" confirmee au FINESS,
-// 0 = centre hospitalier public sans confirmation trouvee dans ce fichier
-// -- le fichier des autorisations s'est revele incomplet sur plusieurs
-// departements entiers lors de la construction de cette liste, donc "0" ne
-// veut pas dire "pas d'urgences", juste "non confirme").
+// "u" (1 = point d'accueil urgences reellement recense par l'enquete
+// structurelle annuelle de la DREES -- generale, pediatrique ou adulte --
+// couvrant 97 departements sur 98 ; 0 = centre hospitalier public sans
+// confirmation dans cette enquete, donc "0" ne veut pas dire "pas
+// d'urgences", juste "non confirme" -- a verifier, par exemple sur
+// sante.fr/categories/urgences).
 var _hopitauxFinessCache = null;
 async function chargerHopitauxFiness(){
   if(_hopitauxFinessCache) return _hopitauxFinessCache;
@@ -13092,7 +13094,7 @@ async function calculerHopitalProche(){
     var meilleur = evalues[0];
     var dureeMin = Math.round(meilleur.trajet.dureeSec / 60);
     var distKm = (meilleur.trajet.distanceM / 1000).toFixed(1);
-    var mentionUrgences = meilleur.urgencesConfirmees ? ' — urgences confirmees (FINESS)' : ' — centre hospitalier public, presence d\'urgences a verifier';
+    var mentionUrgences = meilleur.urgencesConfirmees ? ' — urgences confirmees (enquete DREES 2023)' : ' — centre hospitalier public, presence d\'urgences a verifier';
     var texte = meilleur.nom + (meilleur.adresse ? ', ' + meilleur.adresse : '') + ' (' + distKm + ' km / ~' + dureeMin + ' min par la route depuis le chantier)' + mentionUrgences;
     var explication = 'Retenu parmi ' + evalues.length + ' centre(s) hospitalier(s) public(s) evalue(s) dans un rayon de 50 km autour du chantier, ' +
       'par trajet routier le plus court (liste FINESS officielle + calcul d\'itineraire). A verifier avant d\'enregistrer.';
