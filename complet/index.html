@@ -13099,11 +13099,21 @@ function genererPGCNatif(ref){
     var cbt = faits.cbt || {};
     var dechetsTexte = valeurChampUnifie(faits.dechets, cbt.dechets);
     var baseVieTexte = valeurChampUnifie(faits.base_vie, cbt.base_vie);
-    if (dechetsTexte || baseVieTexte) {
+    // [08/12, bug trouve suite a la question d'Alain "et si je ne renseigne
+    // rien ?"] : faits.energie est bien collecte/sauvegarde par l'assistant
+    // de depouillement (champ "Energie et eau provisoires") depuis le
+    // 02/12, mais n'etait lu NULLE PART dans le corps du PGC -- seulement
+    // dans la FIC (cat3_energie/pgc_energie, fonction separee). Un texte
+    // valide ici restait donc invisible dans le PGC genere, qu'il soit
+    // rempli ou non. Repare en suivant exactement le meme mecanisme que
+    // dechets/base_vie ci-dessus (valeurChampUnifie, repli sur cbt.energie).
+    var energieTexte = valeurChampUnifie(faits.energie, cbt.energie);
+    if (dechetsTexte || baseVieTexte || energieTexte) {
       if (sectionsVides) { body += wH('2. Organisation générale, diagnostics et contraintes'); sectionsVides = false; }
       body += wP('Déchets et installations de chantier', {b:true,sz:20,spacing:60});
       if (dechetsTexte) body += wLi('Gestion des déchets : ' + dechetsTexte);
       if (baseVieTexte) body += wLi('Base vie / installations de chantier : ' + baseVieTexte);
+      if (energieTexte) body += wLi('Énergie et eau provisoires : ' + energieTexte);
     }
 
     // 2.4 Acces et cloture du chantier (Plans/PIC, cf. ouvrirFaitsPlans --
