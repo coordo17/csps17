@@ -5375,7 +5375,12 @@ var CBT_BASEVIE_MOTS = ['installations de chantier', 'installation de chantier',
 // Fred") : memes garde-fous que dechets/base_vie ci-dessus -- une
 // proposition reperee par mots-cles, jamais injectee sans relecture.
 var CBT_EXPLOITATION_MOTS = ['site en exploitation', 'etablissement en activite', 'établissement en activité', 'maintien de l\'activite', "maintien de l'activité", 'reste ouvert', 'reste ouverte', 'site occupe', 'site occupé', 'plan de prevention', 'plan de prévention', 'coactivite avec le personnel', 'personnel du site', 'clientele', 'clientèle'];
-var CBT_ENERGIE_MOTS = ['energie provisoire', 'énergie provisoire', 'alimentation provisoire', 'raccordement provisoire', 'tableau provisoire', 'armoire electrique de chantier', 'armoire électrique de chantier', 'coffret de chantier', 'branchement provisoire', 'alimentation electrique de chantier', 'alimentation électrique de chantier', 'coffret de comptage chantier', 'comptage chantier', 'coffret de prises pour le chantier', 'compteur de chantier', 'compteur chantier'];
+// [08/12, demande d'Alain, suite a la recherche "point d'eau" sur Auray] :
+// liste etendue a l'eau et a la defense incendie -- jusqu'ici uniquement
+// electrique, alors que le PIC (points e/f/g) traite energie et eau
+// ensemble et que le champ "Energie provisoire" de l'assistant les
+// regroupe desormais. Reperage dans les documents inchange par ailleurs.
+var CBT_ENERGIE_MOTS = ['energie provisoire', 'énergie provisoire', 'alimentation provisoire', 'raccordement provisoire', 'tableau provisoire', 'armoire electrique de chantier', 'armoire électrique de chantier', 'coffret de chantier', 'branchement provisoire', 'alimentation electrique de chantier', 'alimentation électrique de chantier', 'coffret de comptage chantier', 'comptage chantier', 'coffret de prises pour le chantier', 'compteur de chantier', 'compteur chantier', "point d'eau", 'point d eau', 'raccordement eau', 'alimentation en eau', 'branchement eau', 'compteur eau', 'reseau incendie', 'réseau incendie', 'poteau incendie', 'poteaux incendie', 'bouche incendie', 'bouches incendie', "bouche d'incendie", 'defense incendie', 'défense incendie', 'reserve incendie', 'réserve incendie', 'reserve d\'eau', 'réserve d\'eau'];
 // [03/12, demande d'Alain -- audit comparatif PGC Chalonnes vs Fred]
 // Mots-cles de reperage pour les 8 moyens de "Mise en commun des moyens"
 // (PGC section 3 b), utilises par l'assistant de depouillement -- meme
@@ -6143,7 +6148,23 @@ var CHAMPS_ASSISTANT_DEPOUILLEMENT = [
       { ref: 'Art. R4532-14 du Code du travail', texte: "Conformément à l'article R4532-14 du Code du travail, les voies de circulation que pourront emprunter les travailleurs, véhicules et engins sont définies sur le chantier ; à défaut d'autre indication, la vitesse y est limitée à 10 km/h, réduite à l'allure du pas à proximité des zones de croisement avec les piétons, des accès et des zones de stockage." },
       { ref: 'Plan de prevention (etablissement en activite, art. R4512-6 et R4512-7 du Code du travail)', texte: "Conformément à l'article R4512-6 du Code du travail, un plan de prévention est arrêté d'un commun accord entre l'entreprise utilisatrice et chaque entreprise intervenante avant le début des travaux, dès lors qu'un risque d'interférence existe entre leurs activités, installations et matériels. Ce plan est établi par écrit, conformément à l'article R4512-7 du Code du travail, si l'opération atteint 400 heures de travail prévisibles sur douze mois ou relève de travaux dangereux au sens de cet article." }
     ] },
-  { id: 'energie', label: 'Energie provisoire', mots: function () { return CBT_ENERGIE_MOTS; }, multi: false, placeholder: "Ex : Coffret provisoire fourni par le lot electricite." },
+  // [08/12, demande d'Alain, question "point d'eau" sur Auray] : jusqu'ici
+  // ce champ ne couvrait que l'electricite (mots-cles CBT_ENERGIE_MOTS
+  // purement electriques, aucune suggestion). Verification faite dans les
+  // documents d'Auray : rien de precis sur un point d'eau nulle part (ni
+  // CBT electricite/plomberie -- qui ne traite que la plomberie DEFINITIVE
+  // du batiment --, ni plans). Fred lui-meme ne localise jamais ce point :
+  // il reste a une phrase generique en base vie ("raccordements eau
+  // potable, electricite...") et a une phrase generique incendie ("les
+  // acces pompiers et les poteaux incendie du site restent degages en
+  // permanence"). Memes deux phrases reprises ici en suggestions, au plus
+  // pres de son texte -- champ et mots-cles elargis a l'eau/l'incendie en
+  // consequence (cf. CBT_ENERGIE_MOTS ci-dessus).
+  { id: 'energie', label: 'Énergie et eau provisoires', mots: function () { return CBT_ENERGIE_MOTS; }, multi: false, placeholder: "Ex : Coffret provisoire fourni par le lot electricite, point d'eau cote cour.",
+    suggestionsVide: [
+      { ref: 'Point d\'eau provisoire (mesure PGC type, cf. PGC conception Auray)', texte: "Un point d'eau provisoire, raccordé au réseau existant, est mis à disposition du chantier dès le démarrage pour ses besoins propres (nettoyage, hygiène, essais) [emplacement à préciser]." },
+      { ref: 'Défense incendie — poteaux/bouches existants (mesure PGC type, cf. PGC conception Auray)', texte: "Les accès pompiers et les poteaux et bouches incendie existants du site restent dégagés et accessibles en permanence pendant toute la durée du chantier." }
+    ] },
   { id: 'stockages', label: 'Stockages', mots: function () { return CBT_STOCKAGE_SITE_MOTS; }, multi: false, placeholder: "Ex : Zone de stockage delimitee cote cour.", catRisqueLettre: 'c',
     suggestionsVide: [
       { ref: 'Art. R4534-7 du Code du travail', texte: "Conformément à l'article R4534-7 du Code du travail, les matériaux présents sur le chantier sont empilés et disposés de manière à ne pas mettre les travailleurs en danger." },
