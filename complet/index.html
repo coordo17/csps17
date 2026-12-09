@@ -887,6 +887,7 @@
             <div class="form-row">
               <div class="field"><label style="display:flex;align-items:center;gap:8px;text-transform:none;font-size:13px;"><input type="checkbox" id="rp-amiante"> Presence amiante (Sous-section 3 ou 4)</label> <button type="button" class="btn btn-outline btn-sm" style="padding:2px 8px;font-size:11px;margin-top:4px;" onclick="ouvrirFaitsAmiante()">Details (RAAT)</button></div>
               <div class="field"><label style="display:flex;align-items:center;gap:8px;text-transform:none;font-size:13px;"><input type="checkbox" id="rp-plomb"> Presence plomb (CREP)</label> <button type="button" class="btn btn-outline btn-sm" style="padding:2px 8px;font-size:11px;margin-top:4px;" onclick="ouvrirFaitsPlomb()">Details (CREP)</button></div>
+              <div class="field"><label style="display:flex;align-items:center;gap:8px;text-transform:none;font-size:13px;"><input type="checkbox" id="rp-pollution"> Pollution des sols (ancienne ICPE...)</label> <button type="button" class="btn btn-outline btn-sm" style="padding:2px 8px;font-size:11px;margin-top:4px;" onclick="ouvrirFaitsPollution()">Details (diagnostic sol)</button></div>
               <div class="field"><label style="display:flex;align-items:center;gap:8px;text-transform:none;font-size:13px;"><input type="checkbox" id="rp-demolition"> Travaux de demolition</label></div>
               <div class="field"><label style="display:flex;align-items:center;gap:8px;text-transform:none;font-size:13px;"><input type="checkbox" id="rp-terrassement"> Terrassement / fouilles</label></div>
               <div class="field"><label style="display:flex;align-items:center;gap:8px;text-transform:none;font-size:13px;"><input type="checkbox" id="rp-reseaux"> Travaux a proximite reseaux (AIPR)</label></div>
@@ -988,8 +989,8 @@
               <button class="btn btn-outline btn-sm" onclick="addEntreprise('principale')">+ Entreprise principale</button>
               <button class="btn btn-outline btn-sm" onclick="addEntreprise('sous-traitant')">+ Sous-traitant</button>
               <button class="btn btn-outline btn-sm" onclick="addEntreprise('prestataire')">+ Prestataire de service</button>
-              <button type="button" class="btn btn-outline btn-sm" onclick="planningChoisirFichier()">&#128197; Analyser un planning (PDF)</button>
-              <input type="file" id="planning-import-input" accept=".pdf" style="display:none;" onchange="planningFichierChoisi(event)">
+              <button type="button" class="btn btn-outline btn-sm" onclick="planningChoisirFichier()">&#128197; Analyser un planning (PDF/.mpp)</button>
+              <input type="file" id="planning-import-input" accept=".pdf,.mpp" style="display:none;" onchange="planningFichierChoisi(event)">
               <button type="button" class="btn btn-outline btn-sm" onclick="entrepriseChoisirFichier()">&#128231; Importer une entreprise (fichier)</button>
               <input type="file" id="entreprise-import-input" accept=".pdf,.docx,.txt,.eml" style="display:none;" onchange="entrepriseFichierChoisi(event)">
               <button type="button" class="btn btn-outline btn-sm" onclick="agrementSTChoisirFichiers()">&#128203; D&eacute;claration(s) de sous-traitance</button>
@@ -997,7 +998,7 @@
               <button type="button" class="btn btn-outline btn-sm" onclick="proposerLotsDepuisCBT()">&#129521; Proposer les lots (CBT)</button>
               <button type="button" class="btn btn-outline btn-sm" style="margin-left:auto;" onclick="ouvrirAnnuaireEntreprises()">&#128209; Annuaire des entreprises</button>
             </div>
-            <p style="font-size:11px;color:var(--text-light);margin-top:6px;">Lit le tableau d'un planning PDF (type export MS Project) et propose une Date d'intervention + Duree par entreprise, par rapprochement de mots-cles avec son lot. Aucune IA — lecture du texte du PDF uniquement. Vous validez/corrigez chaque ligne avant application.</p>
+            <p style="font-size:11px;color:var(--text-light);margin-top:6px;">Lit le tableau d'un planning PDF (type export MS Project), ou directement un export <strong>.mpp</strong> (MS Project — lu nativement par CSPS17, les vraies dates du planning), et propose une Date d'intervention + Duree par entreprise, par rapprochement de mots-cles avec son lot. Aucune IA. Vous validez/corrigez chaque ligne avant application.</p>
             <p style="font-size:11px;color:var(--text-light);margin-top:4px;">Import entreprise (mail/pièce .pdf, .docx, .txt, .eml) : repère nom, lot, contact, effectif, tél., mail et SIRET par motifs de texte (aucune IA) et ouvre une nouvelle carte à vérifier. Le SIRET repéré permet ensuite de remplir raison sociale/adresse officielles via « Vérifier au registre officiel ».</p>
             <p style="font-size:11px;color:var(--text-light);margin-top:4px;">Avant signature des devis : « Proposer les lots (CBT) » crée une carte par lot déjà repéré dans les CBT déposés et pas encore présent ci-dessus, avec le lot (+ date/durée si un planning est déjà importé pour ce corps de métier) pré-rempli — la raison sociale reste à renseigner quand une entreprise réelle sera désignée pour ce lot.</p>
           </div>
@@ -1530,7 +1531,7 @@ function showNewAffaire() {
   document.querySelectorAll('[id^="cat-btn-"]').forEach(function(b){ b.className='cat-btn'; });
   document.getElementById('cat-warning').style.display='none';
   document.getElementById('entreprise-list').innerHTML='';
-  ['rp-amiante','rp-plomb','rp-demolition','rp-terrassement','rp-reseaux','rp-hauteur'].forEach(function(id){
+  ['rp-amiante','rp-plomb','rp-pollution','rp-demolition','rp-terrassement','rp-reseaux','rp-hauteur'].forEach(function(id){
     document.getElementById(id).checked=false;
   });
   // Travaux en hauteur >3m coche par defaut sur toute nouvelle affaire : sur
@@ -2103,12 +2104,50 @@ async function planningFichierChoisi(event) {
   }
   showToast('Lecture du planning en cours...', 'success');
   try {
-    var lignes = await planningLireLignesPDF(file);
-    var resultats = planningApparierEntreprises(planningListerEntreprisesDOM(), lignes);
+    var resultats;
+    // 09/12 (demande d'Alain, Tache 8 : rendre visible/effectif le support
+    // .mpp) : ce bouton n'acceptait et ne lisait jusqu'ici qu'un PDF --
+    // alors que CSPS17 sait deja lire un .mpp nativement ailleurs (depot
+    // RJC du planning, cf. parserPlanningMPP/extraireEtStockerPlanningPhasage).
+    // Un .mpp porte directement les vraies dates de chaque tache (pas de
+    // reconstruction approximative de colonnes comme sur un PDF) : on
+    // reutilise le meme lecteur, puis on apparie par mots-cles comme pour
+    // un PDF (cf. planningApparierEntreprisesDepuisLotsMPP ci-dessous).
+    if (/\.mpp$/i.test(file.name || '')) {
+      var abMpp = await file.arrayBuffer();
+      var lotsMpp = parserPlanningMPP(new Uint8Array(abMpp));
+      if (!lotsMpp.length) { showToast('Lecture du planning .mpp impossible (fichier illisible ou sans tâche datée exploitable)', 'error'); return; }
+      resultats = planningApparierEntreprisesDepuisLotsMPP(planningListerEntreprisesDOM(), lotsMpp);
+    } else {
+      var lignes = await planningLireLignesPDF(file);
+      resultats = planningApparierEntreprises(planningListerEntreprisesDOM(), lignes);
+    }
     planningAfficherResultats(file.name, resultats);
   } catch (err) {
     showToast('Lecture du planning impossible : ' + err.message, 'error');
   }
+}
+// planningApparierEntreprisesDepuisLotsMPP : equivalent de
+// planningApparierEntreprises (ci-dessus, pour un PDF) mais pour les lots
+// deja structures d'un .mpp (parserPlanningMPP) -- pas de reconstruction de
+// lignes de texte necessaire, les dates sont deja des objets Date exacts.
+// Meme logique de rapprochement par mot-cle du lot de l'entreprise.
+function planningApparierEntreprisesDepuisLotsMPP(entreprisesDOM, lots) {
+  var lotsNorm = lots.map(function (l) { return { label: l.label, debut: l.debut, fin: l.fin, labelNorm: planningNormaliser(l.label) }; });
+  return entreprisesDOM.map(function (e, idx) {
+    var mots = String(e.lot || '').split(/[\/,;]| et /i).map(planningNormaliser).filter(function (s) { return s.length > 2; });
+    for (var mi = 0; mi < mots.length; mi++) {
+      var mot = mots[mi];
+      var re = new RegExp('\\b' + mot.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b');
+      var candidat = lotsNorm.find(function (l) { return re.test(l.labelNorm); });
+      if (!candidat) continue;
+      return {
+        idx: idx, nom: e.nom, lot: e.lot, motTrouve: mot, ligneTrouvee: candidat.label.slice(0, 90),
+        debutISO: candidat.debut.toISOString().split('T')[0], finISO: candidat.fin.toISOString().split('T')[0]
+      };
+    }
+    return { idx: idx, nom: e.nom, lot: e.lot, motTrouve: null };
+  });
 }
 function planningAfficherResultats(fichierNom, resultats) {
   var html = '<p style="margin-bottom:10px;font-size:13px;color:var(--text-light);">'
@@ -2799,6 +2838,7 @@ function collectFormData() {
     risques: {
       amiante: document.getElementById('rp-amiante').checked,
       plomb: document.getElementById('rp-plomb').checked,
+      pollution: document.getElementById('rp-pollution').checked,
       demolition: document.getElementById('rp-demolition').checked,
       terrassement: document.getElementById('rp-terrassement').checked,
       reseaux: document.getElementById('rp-reseaux').checked,
@@ -3333,7 +3373,7 @@ function loadAffaire(id) {
   document.getElementById('suivi-prochaine-facture').value = suivi.prochaineFacture || '';
   if (a.cat) selectCat(a.cat);
   var r = a.risques || {};
-  ['amiante','plomb','demolition','terrassement','reseaux','hauteur'].forEach(function(f){
+  ['amiante','plomb','pollution','demolition','terrassement','reseaux','hauteur'].forEach(function(f){
     document.getElementById('rp-'+f).checked = !!r[f];
   });
   ['moa','moe','cspsc','cspsr'].forEach(function(role){
@@ -4394,12 +4434,25 @@ function relireChantier() {
   // est deja enregistre.
   var diagDocsAmiante = diagDocs.filter(function (e) { return /amiante/.test(normFichierClassement(e.fichierNom || e.objet || '')); });
   var diagDocsPlomb = diagDocs.filter(function (e) { return /plomb|crep/.test(normFichierClassement(e.fichierNom || e.objet || '')); });
-  // un DIAG dont le nom n'evoque ni l'un ni l'autre (ex: une analyse
-  // deposee par erreur sous DIAG) n'est retenu dans aucune des deux listes.
+  // 09/12 (bug trouve en auditant Auray/Chalonnes : des rapports deposes
+  // sous DIAG mais dont le nom de fichier n'evoque ni l'amiante ni le
+  // plomb -- ex. "PR.29GT.26.0131 - 001.pdf", "ANNEXE III.pdf", "52542
+  // D2.pdf" -- n'etaient retenus dans aucune des deux listes ci-dessus :
+  // correctement deposes et comptes dans l'Historique, mais jamais
+  // proposes a la relecture, donc jamais exploites dans le PGC. On les
+  // regroupe desormais dans une 3e liste "autres diagnostics" (pollution
+  // des sols, etudes geotechniques...), avec sa propre fiche de faits
+  // (cf. faits.pollution) au lieu de les laisser invisibles.
+  var diagDocsAutres = diagDocs.filter(function (e) {
+    var n = normFichierClassement(e.fichierNom || e.objet || '');
+    return !/amiante/.test(n) && !/plomb|crep/.test(n);
+  });
   var lusAmiante = faits.amiante.documentsLus || [];
   var lusPlomb = faits.plomb.documentsLus || [];
+  var lusPollution = faits.pollution.documentsLus || [];
   var nonLusAmiante = diagDocsAmiante.filter(function (e) { return lusAmiante.indexOf(e.id) === -1; });
   var nonLusPlomb = diagDocsPlomb.filter(function (e) { return lusPlomb.indexOf(e.id) === -1; });
+  var nonLusAutres = diagDocsAutres.filter(function (e) { return lusPollution.indexOf(e.id) === -1; });
   var diagPlomb = diagDocsPlomb.length ? diagDocsPlomb[diagDocsPlomb.length - 1] : null;
   if (nonLusAmiante.length === 1) {
     var eAmianteManq = nonLusAmiante[0];
@@ -4412,6 +4465,12 @@ function relireChantier() {
     manques.push({ label: 'Plomb (diagnostic depose)', fichier: ePlombManq.fichierNom || ePlombManq.objet, fn: function () { relireDocumentPlombAuto(ePlombManq); } });
   } else if (nonLusPlomb.length > 1) {
     manques.push({ label: nonLusPlomb.length + ' document(s) plomb pas encore relus', fichier: 'tout relire en un clic', fn: function () { relireTousDocumentsPlomb(); } });
+  }
+  if (nonLusAutres.length === 1) {
+    var eAutreManq = nonLusAutres[0];
+    manques.push({ label: 'Autre diagnostic (pollution des sols ?)', fichier: eAutreManq.fichierNom || eAutreManq.objet, fn: function () { relireDocumentPollutionAuto(eAutreManq); } });
+  } else if (nonLusAutres.length > 1) {
+    manques.push({ label: nonLusAutres.length + ' autre(s) document(s) diagnostic pas encore relus (pollution des sols ?)', fichier: 'tout relire en un clic', fn: function () { relireTousDocumentsPollution(); } });
   }
   var contr = dernierDoc('CONTRAINTES');
   if (contr && !faits.reseaux.source && !faits.contraintes.source) manques.push({ label: 'R\u00e9seaux / contraintes du site', fichier: contr.fichierNom || contr.objet, fn: ouvrirFaitsContraintes });
@@ -5158,6 +5217,177 @@ function enregistrerFaitsPlomb(affaire, fichierNom, entryId) {
   }
   persistAffaires();
   showToast('Faits plomb enregistres', 'success');
+}
+
+// ============================================================================
+// Faits pollution des sols (09/12, demande d'Alain suite a l'audit Auray) :
+// un diagnostic de pollution/qualite du sous-sol (ancienne activite ICPE,
+// hydrocarbures, pesticides...) depose au dossier n'avait ni fiche de faits
+// ni case dans le PGC -- seuls amiante et plomb etaient suivis (cf.
+// faitsVierges). Meme logique que l'amiante/le plomb (source +
+// documentsLus pour ne jamais reproposer un document deja relu), mais SANS
+// detection automatique de la presence/des contaminants dans le texte :
+// contrairement au CREP plomb (tableau de mesures normalise, seuil fixe),
+// un rapport de pollution des sols est redige librement par chaque bureau
+// d'etudes (structure, unites, seuils reglementaires variables selon le
+// polluant) -- tenter une extraction automatique serait peu fiable. La
+// fiche s'ouvre donc vide, Alain la remplit lui-meme a partir du rapport
+// (meme principe deliberement manuel que faits.reseaux/faits.contraintes
+// ci-dessous).
+// ============================================================================
+// 09/12 (demande d'Alain, suite a l'audit Chalonnes : des rapports
+// amiante/plomb reels sont nommes par un simple code de zone, ex. "52542
+// D2.pdf", sans aucun mot "amiante"/"plomb" dans le nom -- ils tombent
+// donc dans le panier "autre diagnostic" par le filtre sur le NOM de
+// fichier, cf. relireChantier). Avant d'ouvrir la fiche pollution par
+// defaut pour un de ces documents, on tente une reconnaissance par
+// CONTENU (meme detection deterministe, sans IA, que repererPresenceAmiante
+// / repererPresencePlomb, deja utilisees pour proposer les faits amiante/
+// plomb) : si le texte du document porte la signature d'un vrai rapport
+// amiante ou plomb, on ouvre la bonne fiche au lieu de "pollution".
+function _reclasserDiagParContenu(texte, zoneHint) {
+  if (!texte || texte.replace(/\s/g, '').length < 30) return null;
+  var propAm = repererPresenceAmiante(texte, zoneHint);
+  if (propAm) return { type: 'amiante', proposition: propAm };
+  var propPb = repererPresencePlomb(texte, zoneHint);
+  if (propPb) return { type: 'plomb', proposition: propPb };
+  return null;
+}
+async function ouvrirFaitsPollutionDepuisFichier(file, entryId) {
+  var reclasse = null;
+  try {
+    var texte = await extraireTexteFichier(file);
+    reclasse = _reclasserDiagParContenu(texte, extraireZoneDepuisNomDiag(file.name));
+  } catch (err) { /* document illisible : ouvre la fiche pollution vide, cf. ci-dessous */ }
+  if (reclasse && reclasse.type === 'amiante') { ouvrirFaitsAmiante(file.name, reclasse.proposition, entryId); return; }
+  if (reclasse && reclasse.type === 'plomb') { ouvrirFaitsPlomb(file.name, reclasse.proposition, entryId); return; }
+  ouvrirFaitsPollution(file && file.name, null, entryId);
+}
+function ouvrirFaitsPollution(fichierNom, proposition, entryId) {
+  var affaire = currentAffaireObj();
+  if (!affaire) { showToast('Ouvrez une affaire avant de saisir ces faits', 'error'); return; }
+  var f = affaireFaits(affaire).pollution;
+  var html = '<p style="margin-bottom:10px;font-size:13px;color:var(--text-light);">'
+    + (fichierNom ? 'Document depose : <strong>' + icEscAttr(fichierNom) + '</strong>. ' : '')
+    + 'Ces faits alimentent le §2 (Diagnostics) et la fiche risque "terrassement/VRD" du §3 du PGC. Laissez vide si non concerne. '
+    + 'Aucune lecture automatique du rapport (trop heterogene d\'un bureau d\'etudes a l\'autre) : a renseigner vous-meme a partir du document.</p>'
+    + '<div class="field" style="margin-bottom:10px;"><label style="display:flex;align-items:center;gap:8px;text-transform:none;font-size:14px;">'
+    + '<input type="checkbox" id="faits-pol-presence"' + (f.presence ? ' checked' : '') + '> Pollution des sols identifiee</label></div>'
+    + '<div class="field" style="margin-bottom:10px;"><label>Localisation / zones concernees</label>'
+    + '<input type="text" id="faits-pol-loc" value="' + icEscAttr(f.localisation) + '" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:6px;" placeholder="Ex: zone ancien atelier, sondages S3/S4"></div>'
+    + '<div class="field" style="margin-bottom:10px;"><label>Contaminants identifies</label>'
+    + '<input type="text" id="faits-pol-contaminants" value="' + icEscAttr(f.contaminants) + '" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:6px;" placeholder="Ex: hydrocarbures C10-C40, pesticides organochlores, chlorophenols"></div>'
+    + '<div class="form-row"><div class="field"><label>Date du rapport</label>'
+    + '<input type="text" id="faits-pol-date" value="' + icEscAttr(f.date_rapport) + '" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:6px;" placeholder="JJ/MM/AAAA"></div>'
+    + '<div class="field"><label>Bureau / operateur</label>'
+    + '<input type="text" id="faits-pol-bureau" value="' + icEscAttr(f.bureau) + '" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:6px;"></div></div>'
+    + '<div class="field" style="margin-top:10px;"><label>Mesures specifiques prescrites (EPI, hygiene, renvoi guide INRS/ADEME...)</label>'
+    + '<textarea id="faits-pol-mesures" rows="4" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:6px;" placeholder="Ex: masques a cartouches type ABEK, lavage mains/visage en fin de poste, interdiction de manger/boire en zone impactee, renvoi au guide INRS/ADEME chantiers de rehabilitation de sites pollues">' + icEscAttr(f.mesures_specifiques) + '</textarea>'
+    + '<p style="font-size:12px;color:var(--text-light);margin-top:4px;">Ce texte est repris tel quel dans la fiche risque "terrassement/VRD" du §3 du PGC, a la place du texte generique, des qu\'il est renseigne.</p></div>';
+  openDocModal('Faits pollution des sols' + (f.source ? ' — source : ' + icEscAttr(f.source) : ''), html, 'Enregistrer', function () {
+    enregistrerFaitsPollution(affaire, fichierNom, entryId);
+  });
+}
+function enregistrerFaitsPollution(affaire, fichierNom, entryId) {
+  var ff = affaireFaits(affaire);
+  var documentsLusPollution = (ff.pollution && ff.pollution.documentsLus) ? ff.pollution.documentsLus.slice() : [];
+  var idsAPollution = entryId ? (Array.isArray(entryId) ? entryId : [entryId]) : [];
+  idsAPollution.forEach(function (id) { if (id && documentsLusPollution.indexOf(id) === -1) documentsLusPollution.push(id); });
+  ff.pollution = {
+    presence: document.getElementById('faits-pol-presence').checked,
+    localisation: document.getElementById('faits-pol-loc').value.trim(),
+    contaminants: document.getElementById('faits-pol-contaminants').value.trim(),
+    date_rapport: document.getElementById('faits-pol-date').value.trim(),
+    bureau: document.getElementById('faits-pol-bureau').value.trim(),
+    mesures_specifiques: document.getElementById('faits-pol-mesures').value.trim(),
+    source: (fichierNom ? fichierNom + ' — ' : '') + 'saisi le ' + new Date().toLocaleDateString('fr-FR'),
+    documentsLus: documentsLusPollution
+  };
+  affaire.risques = affaire.risques || {};
+  affaire.risques.pollution = ff.pollution.presence;
+  if (currentAffaireId === affaire.id) {
+    var cbpol = document.getElementById('rp-pollution'); if (cbpol) cbpol.checked = ff.pollution.presence;
+  }
+  persistAffaires();
+  showToast('Faits pollution des sols enregistres', 'success');
+}
+// 09/12 : relecture d'un seul document DIAG "autre" (ni amiante ni plomb
+// d'apres son NOM) pas encore relu -- meme principe que
+// relireDocumentAmianteAuto/Plomb, mais avec une tentative de reclassement
+// par CONTENU avant d'ouvrir la fiche pollution (cf.
+// _reclasserDiagParContenu) : un rapport amiante/plomb reel nomme par un
+// simple code de zone (bug Chalonnes, "52542 D2.pdf") est ainsi route vers
+// sa vraie fiche au lieu de "pollution".
+async function relireDocumentPollutionAuto(entry) {
+  var reclasse = null;
+  try {
+    if (entry && entry.fichierPath) {
+      var donnee = await FichiersLocaux.lire(entry.fichierPath);
+      if (donnee) {
+        var blob = dataUrlVersBlob(donnee);
+        var file = new File([blob], entry.fichierNom || 'document.pdf', { type: entry.fichierType || blob.type });
+        var texte = await extraireTexteFichier(file);
+        reclasse = _reclasserDiagParContenu(texte, extraireZoneDepuisNomDiag(entry.fichierNom));
+      }
+    }
+  } catch (err) { /* document illisible : ouvre la fiche pollution vide */ }
+  if (reclasse && reclasse.type === 'amiante') { ouvrirFaitsAmiante(entry && entry.fichierNom, reclasse.proposition, entry && entry.id); return; }
+  if (reclasse && reclasse.type === 'plomb') { ouvrirFaitsPlomb(entry && entry.fichierNom, reclasse.proposition, entry && entry.id); return; }
+  ouvrirFaitsPollution(entry && entry.fichierNom, null, entry && entry.id);
+}
+// Relecture groupee de tous les DIAG "autres" pas encore relus (meme
+// principe que relireTousDocumentsAmiante/Plomb) -- tente d'abord le
+// reclassement par contenu de chacun (meme logique que ci-dessus) ; des
+// qu'un groupe amiante ou plomb est trouve, sa fiche s'ouvre en priorite
+// (une seule fiche a la fois, comme partout ailleurs dans l'appli) -- les
+// autres groupes restent a relire via un nouveau clic sur ce bouton.
+async function relireTousDocumentsPollution() {
+  var affaire = currentAffaireObj();
+  if (!affaire) return;
+  var faits = affaireFaits(affaire);
+  var lus = faits.pollution.documentsLus || [];
+  var rjc = affaire.rjc || [];
+  var aLire = rjc.filter(function (e) {
+    if (e.docRef !== 'DIAG') return false;
+    var n = normFichierClassement(e.fichierNom || e.objet || '');
+    if (/amiante/.test(n) || /plomb|crep/.test(n)) return false; // deja couverts par leur propre fiche
+    return lus.indexOf(e.id) === -1;
+  });
+  if (!aLire.length) { showToast('Tous les autres documents diagnostic sont deja relus', 'info'); return; }
+  var idsAmiante = [], propAmiante = null, nomsAmiante = [];
+  var idsPlomb = [], propPlomb = null, nomsPlomb = [];
+  var idsAutres = [], nomsAutres = [];
+  for (var i = 0; i < aLire.length; i++) {
+    var entry = aLire[i];
+    var reclasse = null;
+    try {
+      if (entry.fichierPath) {
+        var donnee = await FichiersLocaux.lire(entry.fichierPath);
+        if (donnee) {
+          var blob = dataUrlVersBlob(donnee);
+          var file = new File([blob], entry.fichierNom || 'document.pdf', { type: entry.fichierType || blob.type });
+          var texte = await extraireTexteFichier(file);
+          reclasse = _reclasserDiagParContenu(texte, extraireZoneDepuisNomDiag(entry.fichierNom));
+        }
+      }
+    } catch (err) { /* document illisible : reste dans "autres" */ }
+    if (reclasse && reclasse.type === 'amiante') {
+      idsAmiante.push(entry.id); nomsAmiante.push(entry.fichierNom);
+      if (!propAmiante) propAmiante = { presence: false, localisation: '' };
+      propAmiante.presence = propAmiante.presence || reclasse.proposition.presence;
+      propAmiante.localisation = fusionnerLocalisationListe(propAmiante.localisation, reclasse.proposition.localisation);
+    } else if (reclasse && reclasse.type === 'plomb') {
+      idsPlomb.push(entry.id); nomsPlomb.push(entry.fichierNom);
+      if (!propPlomb) propPlomb = { presence: false, localisation: '' };
+      propPlomb.presence = propPlomb.presence || reclasse.proposition.presence;
+      propPlomb.localisation = fusionnerLocalisationListe(propPlomb.localisation, reclasse.proposition.localisation);
+    } else {
+      idsAutres.push(entry.id); nomsAutres.push(entry.fichierNom || entry.objet);
+    }
+  }
+  if (idsAmiante.length) { ouvrirFaitsAmiante(nomsAmiante.length + ' rapport(s) amiante relu(s) : ' + nomsAmiante.join(', '), propAmiante, idsAmiante); return; }
+  if (idsPlomb.length) { ouvrirFaitsPlomb(nomsPlomb.length + ' rapport(s) plomb relu(s) : ' + nomsPlomb.join(', '), propPlomb, idsPlomb); return; }
+  ouvrirFaitsPollution(nomsAutres.length + ' document(s) : ' + nomsAutres.join(', '), null, idsAutres);
 }
 
 // ============================================================================
@@ -8506,15 +8736,24 @@ async function deposerPieceDossier(affaire, file, type, bulk) {
     // ensuite d'un coup.
     if (!bulk) {
       if (type === 'DIAG') {
-        // Un DIAG peut etre un rapport amiante OU plomb : on ouvre la bonne
-        // fiche de faits selon le nom du fichier (02/11 -- avant cet ajout,
-        // tout DIAG ouvrait uniquement la fiche amiante, meme un rapport
-        // plomb, qui ne se remplissait donc jamais tout seul).
+        // Un DIAG peut etre un rapport amiante, plomb, OU un diagnostic
+        // d'un autre type (pollution des sols, etude geotechnique...) : on
+        // ouvre la bonne fiche selon le nom du fichier (02/11 -- avant cet
+        // ajout, tout DIAG ouvrait uniquement la fiche amiante, meme un
+        // rapport plomb, qui ne se remplissait donc jamais tout seul).
+        // 09/12 (bug trouve en auditant Auray : un rapport de pollution des
+        // sols/ICPE, ex. "PR.29GT.26.0131 - 001.pdf", tombait par defaut
+        // dans la fiche amiante faute d'un 3e cas ici -- Alain la fermait
+        // sans la remplir, et le contenu du rapport n'etait alors saisi
+        // nulle part) : un DIAG qui ne contient ni "amiante"/"raat" ni
+        // "plomb"/"crep" dans son nom ouvre desormais la fiche pollution
+        // des sols plutot que de tomber par defaut sur l'amiante.
         var nomDiagNorm = normFichierClassement(file.name);
         // "crep" = Constat de Risque d'Exposition au Plomb -- autre nom
         // courant d'un diagnostic plomb avant travaux.
         if (/plomb|crep/.test(nomDiagNorm)) ouvrirFaitsPlombDepuisFichier(file, created && created.id);
-        else ouvrirFaitsAmianteDepuisFichier(file, created && created.id);
+        else if (/amiante|raat/.test(nomDiagNorm)) ouvrirFaitsAmianteDepuisFichier(file, created && created.id);
+        else ouvrirFaitsPollutionDepuisFichier(file, created && created.id);
       }
       else if (type === 'CONTRAINTES') ouvrirFaitsContraintes(file.name);
       else if (type === 'PLAN') ouvrirFaitsPlanningDepuisFichier(file, created);
@@ -9209,6 +9448,16 @@ function faitsVierges() {
   return {
     amiante: { presence: false, localisation: '', raat_date: '', bureau: '', ss4_obligatoire: false, fin_desamiantage: '', source: '' },
     plomb: { presence: false, localisation: '', date_rapport: '', bureau: '', source: '' },
+    // Pollution des sols (09/12, demande d'Alain suite a l'audit Auray : un
+    // diagnostic de pollution/ancienne activite ICPE depose au dossier
+    // n'avait ni fiche de faits, ni case dans le PGC -- seuls amiante/plomb
+    // etaient suivis. Meme principe que l'amiante/le plomb (source +
+    // documentsLus pour ne pas reproposer un document deja relu), mais SANS
+    // detection automatique de la presence/du seuil dans le texte (rapports
+    // trop heterogenes d'un bureau d'etudes a l'autre, contrairement au
+    // tableau normalise du CREP plomb) : la fiche s'ouvre vide, Alain la
+    // remplit lui-meme a partir du rapport.
+    pollution: { presence: false, localisation: '', contaminants: '', bureau: '', date_rapport: '', mesures_specifiques: '', source: '', documentsLus: [] },
     reseaux: { dt_recue: false, dict_envoyee: false, dict_recue: false, date: '', observation: '', source: '' },
     inspectionPrealable: [],
     contraintes: { synthese: '', arrete_voirie: '', riverains: false, nuisances: false, circulation: false, nappe_phreatique: false, bassin_retention: false, source: '' },
@@ -9326,6 +9575,9 @@ function affaireFaits(affaire) {
   if (!affaire.faits.cbt.documentsLus) affaire.faits.cbt.documentsLus = [];
   if (!affaire.faits.cbt.interfacesLues) affaire.faits.cbt.interfacesLues = [];
   if (!affaire.faits.plans.documentsLus) affaire.faits.plans.documentsLus = [];
+  // Affaires migrees avant l'ajout de la fiche pollution des sols (09/12).
+  if (!affaire.faits.pollution) affaire.faits.pollution = faitsVierges().pollution;
+  if (!affaire.faits.pollution.documentsLus) affaire.faits.pollution.documentsLus = [];
   if (!affaire.faits.plans.observations) affaire.faits.plans.observations = [];
   // 02/12 : champs unifies de l'assistant de depouillement, voir
   // valeurChampUnifie() ci-dessus.
@@ -11682,6 +11934,7 @@ function calculerLignesRisquesMetiersPGCNatif(entreprises, faits) {
   var dejaVu = {};
   var lignes = [];
   var am = (faits && faits.amiante) || {}, pb = (faits && faits.plomb) || {};
+  var pol = (faits && faits.pollution) || {};
   (entreprises || []).forEach(function(e){
     if (!e || !e.nom) return;
     var texteLot = (e.lot || '') + ' ' + (e.nom || '');
@@ -11705,6 +11958,22 @@ function calculerLignesRisquesMetiersPGCNatif(entreprises, faits) {
           mes += pb.presence
             ? ' Plomb confirmé sur ce chantier par le diagnostic joint — voir localisation en section 2.'
             : ' Les résultats du diagnostic joint ne mettent pas en évidence de concentration de plomb supérieure au seuil réglementaire pour ce chantier.';
+        }
+        // 09/12 (demande d'Alain, audit Auray) : des qu'une fiche
+        // faits.pollution a ete remplie pour l'affaire, son contenu
+        // (contaminants + mesures specifiques saisies par Alain a partir
+        // du rapport) remplace le texte generique de la fiche risque
+        // "terrassement en terrain pollue" -- jamais invente, seulement
+        // repris tel quel depuis la fiche de faits.
+        var mentionnePollution = /pollu/i.test((r.sit || '') + ' ' + (r.risk || ''));
+        if (mentionnePollution && pol.source) {
+          if (pol.presence) {
+            mes = 'Pollution des sols identifiée sur ce chantier' + (pol.contaminants ? ' (' + pol.contaminants + ')' : '') + (pol.localisation ? ' — zones concernées : ' + pol.localisation : '') + '.'
+              + (pol.mesures_specifiques ? ' ' + pol.mesures_specifiques : '')
+              + ' Voir le rapport joint en annexe pour le détail (' + (pol.bureau || 'bureau d\'études') + (pol.date_rapport ? ', ' + pol.date_rapport : '') + ').';
+          } else {
+            mes = 'Le diagnostic de pollution des sols joint ne met pas en évidence de contamination sur ce chantier.';
+          }
         }
         lignes.push([icTexteHarmo(info.label) + ' (' + (e.lot || e.nom) + ')', icTexteHarmo(r.sit), icTexteHarmo(mes)]);
       });
@@ -13346,6 +13615,21 @@ function genererPGCNatif(ref){
     } else {
       lignesDiag.push('Plomb : aucun rapport de diagnostic n\'a été transmis à ce jour.');
     }
+    // 09/12 (demande d'Alain, audit Auray) : pollution des sols -- a la
+    // difference d'amiante/plomb, aucune ligne par defaut si rien n'a ete
+    // saisi (pas d'obligation legale generale de diagnostic de pollution
+    // des sols, contrairement a l'amiante/au plomb avant travaux -- une
+    // ligne "aucun rapport transmis" serait trompeuse ici).
+    var pol = faits.pollution || {};
+    if (pol.source) {
+      var polZones = simplifierLocalisationPourPGC(pol.localisation);
+      lignesDiag.push('Pollution des sols : ' + (pol.presence ? 'identifiée' : 'non identifiée')
+        + (polZones ? ' — zones concernées : ' + polZones : '')
+        + (pol.contaminants ? ' — contaminants : ' + pol.contaminants : '')
+        + (pol.date_rapport ? ' — rapport du ' + pol.date_rapport : '')
+        + (pol.bureau ? ' — ' + pol.bureau : '')
+        + (pol.presence ? ' — se référer au rapport joint en annexe pour le détail des mesures de gestion.' : ''));
+    }
     if (sectionsVides) { body += wH('2. Organisation générale, diagnostics et contraintes'); sectionsVides = false; }
     body += wP('Diagnostics', {b:true,sz:20,spacing:60});
     lignesDiag.forEach(function(l){ body += wLi(l); });
@@ -13423,11 +13707,25 @@ function genererPGCNatif(ref){
     var pl = faits.plans || {};
     var accesTexte = valeurChampUnifie(faits.acces, pl.acces);
     var clotureTexteDoc = valeurChampUnifie(faits.cloture, (faits.cbt && faits.cbt.cloture) || pl.cloture || '');
+    // 09/12 (demande d'Alain, Tache 6 : remplacer un "[a preciser]" fige par
+    // un texte reel OU un renvoi explicite "voir PIC joint en annexe") :
+    // acces/cloture/base-vie/energie sont deja lus plus haut (jamais de
+    // placeholder fige dans ce PGC, cf. commentaires ci-dessus) -- mais
+    // quand un Plan d'Installation de Chantier (PIC, type PLANS) a bien ete
+    // depose et que RIEN de tout ca n'a encore ete valide dans l'assistant
+    // de depouillement, la section etait simplement omise, ce qui peut se
+    // lire a tort comme "le PIC n'a pas ete pris en compte". On ajoute donc
+    // un renvoi explicite dans ce cas precis, jamais un contenu invente.
+    var picDepose = (affaire.rjc || []).some(function (e) { return e.docRef === 'PLANS'; });
     if (accesTexte || clotureTexteDoc) {
       if (sectionsVides) { body += wH('2. Organisation générale, diagnostics et contraintes'); sectionsVides = false; }
       body += wP('Accès et clôture du chantier', {b:true,sz:20,spacing:60});
       if (accesTexte) body += wLi('Accès chantier : ' + accesTexte);
       if (clotureTexteDoc) body += wLi('Clôture / périmètre : ' + clotureTexteDoc);
+    } else if (picDepose && !baseVieTexte && !energieTexte) {
+      if (sectionsVides) { body += wH('2. Organisation générale, diagnostics et contraintes'); sectionsVides = false; }
+      body += wP('Accès et clôture du chantier', {b:true,sz:20,spacing:60});
+      body += wLi('Voir le Plan d\'Installation de Chantier (PIC) joint en annexe.');
     }
 
     // 2.5 Site en exploitation / plan de prevention + Stockages (assistant
@@ -13547,6 +13845,41 @@ function genererPGCNatif(ref){
       if (alertes.length) {
         body += wP('Alertes critiques du planning', {b:true,sz:18,color:'B91C1C',spacing:40});
         alertes.forEach(function(a){ if (a) body += wLi(a); });
+      }
+    }
+
+    // 09/12 (demande d'Alain, point #15 : "les alertes concretes de
+    // chevauchements/retards disponibles sont absentes [du PGC]") : les
+    // analyses PPSPS deja saisies (Grille Analyse PPSPS) signalent des
+    // co-activites reelles entre entreprises ayant chacune depose un PPSPS
+    // (memes dates de planning que ci-dessus, croisees avec les entreprises
+    // effectivement analysees) et des points transverses restes Incomplet/
+    // Absent (circulation, approvisionnements, coherence PGC) -- jusqu'ici
+    // calcules uniquement par genererHarmonisationNative() (note
+    // d'harmonisation separee), jamais repris ici. Section omise si aucun
+    // PPSPS n'a encore ete analyse pour cette affaire (pas de phrase de
+    // repli inventee, meme principe que le reste du fichier).
+    var analysesPPSPS = affaire.ppspsAnalyses || [];
+    if (analysesPPSPS.length) {
+      var coactivitesPPSPS = (typeof coactivitesPlanningPourPPSPS === 'function')
+        ? coactivitesPlanningPourPPSPS(analysesPPSPS, (planningFaitsActifs(affaire).coactivites || []))
+        : [];
+      var alertesTransversesPPSPS = calculerAlertesTransversesPPSPS(analysesPPSPS);
+      if (coactivitesPPSPS.length || alertesTransversesPPSPS.length) {
+        if (sectionsVides) { body += wH('2. Organisation générale, diagnostics et contraintes'); sectionsVides = false; }
+        body += wP('Vigilance issue de l\'analyse des PPSPS', {b:true,sz:20,spacing:60});
+        if (coactivitesPPSPS.length) {
+          body += wP('Chevauchements de dates réels entre entreprises ayant déposé un PPSPS, calculés depuis le(s) planning(s) de phasage importé(s) — à vérifier/coordonner.', {sz:18,spacing:40,color:'64748b'});
+          coactivitesPPSPS.forEach(function(co){
+            body += wLi(co.entA+' ↔ '+co.entB+' — chevauchement du '+formatDateFR(String(co.debut).slice(0,10))+' au '+formatDateFR(String(co.fin).slice(0,10))+(co.source?' (planning : '+co.source+')':''));
+          });
+        }
+        if (alertesTransversesPPSPS.length) {
+          body += wP('Points transverses restés Incomplet ou Absent dans au moins une analyse PPSPS', {b:true,sz:18,color:'B91C1C',spacing:40});
+          alertesTransversesPPSPS.forEach(function(al){
+            body += wLi(al.ent+' — '+al.label+' ('+al.statut+')'+(al.obs?' : '+al.obs:''));
+          });
+        }
       }
     }
 
@@ -16526,6 +16859,18 @@ risk: 'Silicose -- cancer poumon CMR cat.1A -- maladie professionnelle',
 g: 4,
 mes: 'Valeur limite réglementaire d\'exposition à la silice cristalline : 0,1 mg/m³ pour le quartz (R.4412-149). Moyens de réduction de l\'empoussièrement et protection respiratoire à charge de l\'entreprise, précisés dans son PPSPS.'
 }, {
+// 09/12 (demande d'Alain, audit Auray : fiche VRD/dépollution confiée a
+// EUROVIA trop generique, ne reprenait pas les mesures specifiques du
+// rapport de pollution des sols joint au dossier) : texte de base
+// generique ici (seul affiche si aucune fiche faits.pollution n'a ete
+// remplie pour l'affaire) -- remplace automatiquement par le contenu
+// exact de faits.pollution.mesures_specifiques des qu'il est renseigne,
+// cf. calculerLignesRisquesMetiersPGCNatif ci-dessus.
+sit: 'Terrassement en terrain pollué (ancienne activité ICPE, sols contaminés)',
+risk: 'Intoxication -- exposition à des substances dangereuses -- maladie professionnelle',
+g: 4,
+mes: 'En l\'absence de diagnostic de pollution des sols transmis à ce jour, les entreprises intervenant en terrassement appliquent les précautions générales applicables à un site dont l\'historique d\'activité n\'est pas connu (EPI adaptés, hygiène de chantier) — à préciser dès réception d\'un diagnostic.'
+}, {
 sit: 'Conduite prolongee engins -- pelles -- tombereaux -- compacteurs',
 risk: 'Vibrations corps entier -- lombalgies chroniques -- hernies discales',
 g: 3,
@@ -17605,10 +17950,65 @@ function icInitFormulaire() {
   // saisies a la main plutot qu'extraites par IA). Se redeclenche a chaque
   // modification de la periode.
   var champPeriode = document.getElementById('fic-ent-periode');
-  if (champPeriode) { champPeriode.oninput = function () { icVerifierPeriodeAmiante(); icVerifierCoactiviteDemolition(); icVerifierCoactiviteEntreprises(); }; }
+  if (champPeriode) { champPeriode.oninput = function () { icVerifierPeriodeAmiante(); icVerifierCoactiviteDemolition(); icVerifierCoactiviteEntreprises(); icSyncDateEntrepriseDepuisPeriode(); }; }
   icVerifierPeriodeAmiante();
   icVerifierCoactiviteDemolition();
   icVerifierCoactiviteEntreprises();
+  // 09/12, demande d'Alain (cas JC SOLUTIONS) : si la fiche IC a deja une
+  // periode renseignee (fiche rouverte) mais que la carte Entreprises n'a
+  // toujours pas de date, on synchronise des l'ouverture -- pas besoin
+  // d'attendre une nouvelle frappe dans le champ.
+  icSyncDateEntrepriseDepuisPeriode();
+}
+// icFormaterDureeAuto : convertit un nombre de jours en texte simple
+// ("N jours"/"N semaines"/"N mois") compatible avec le format attendu par
+// icAjouterDuree (seul format qu'il sait reparser). Utilise uniquement pour
+// pre-remplir ent.duree automatiquement -- jamais pour l'affichage final
+// d'une duree saisie a la main par Alain.
+function icFormaterDureeAuto(nJours) {
+  if (!nJours || nJours <= 0) return '';
+  if (nJours % 30 === 0) return (nJours / 30) + ' mois';
+  if (nJours % 7 === 0) return (nJours / 7) + ' semaine' + (nJours / 7 > 1 ? 's' : '');
+  return nJours + ' jour' + (nJours > 1 ? 's' : '');
+}
+// icSyncDateEntrepriseDepuisPeriode : la "Periode intervention" (§2, texte
+// libre) de la fiche IC est parfois la SEULE source de la date
+// d'intervention d'une entreprise -- cas releve par Alain le 09/12 (JC
+// SOLUTIONS) : periode saisie sur le terrain dans la fiche IC, jamais
+// reportee dans la carte Entreprises (ent-dateInterv/ent-duree, le seul
+// champ relu par le PGC pour la "Liste des lots"), d'ou une date manquante
+// dans le PGC genere alors que l'info existe bel et bien quelque part dans
+// CSPS17. On pre-remplit donc ent.dateInterv/ent.duree depuis la periode de
+// la fiche IC, mais JAMAIS en ecrasant une date deja saisie dans la carte
+// Entreprises (meme principe de non-ecrasement que toutes les autres
+// relectures automatiques de ce fichier -- ex. faits amiante/plomb).
+function icSyncDateEntrepriseDepuisPeriode() {
+  var ent = terrainAffaire && terrainAffaire._entCourante;
+  if (!ent || ent.dateInterv) return;
+  var texte = getVal('fic-ent-periode');
+  if (!texte) return;
+  var debut = icDateDebutPeriode(texte);
+  if (!debut) return;
+  ent.dateInterv = debut.toISOString().split('T')[0];
+  if (!ent.duree) {
+    var fin = icDateFinPeriode(texte);
+    if (fin && fin.getTime() > debut.getTime()) {
+      var nJours = Math.round((fin.getTime() - debut.getTime()) / 86400000);
+      ent.duree = icFormaterDureeAuto(nJours);
+    }
+  }
+  // Repercute tout de suite sur la carte Entreprises si elle est affichee
+  // dans le formulaire principal (meme affaire ouverte) -- sinon la valeur
+  // reste correcte en memoire/persistee, juste pas visible avant rechargement.
+  document.querySelectorAll('#entreprise-list .entreprise-card').forEach(function (carte) {
+    var nomEl = carte.querySelector('.ent-nom');
+    if (!nomEl || (nomEl.value || '').trim().toLowerCase() !== (ent.nom || '').trim().toLowerCase()) return;
+    var dateEl = carte.querySelector('.ent-dateInterv');
+    var dureeEl = carte.querySelector('.ent-duree');
+    if (dateEl && !dateEl.value) dateEl.value = ent.dateInterv;
+    if (dureeEl && !dureeEl.value && ent.duree) dureeEl.value = ent.duree;
+  });
+  if (typeof persistAffaires === 'function') persistAffaires();
 }
 function icDateFR(s) {
   var m = String(s || '').match(/(\d{1,2})[\/\.\-](\d{1,2})[\/\.\-](\d{2,4})/);
@@ -19339,6 +19739,26 @@ var PPSPS_ITEM_MOTSCLES = [
 // s'ils restent Incomplet/Absent chez une entreprise, c'est un point de vigilance pour
 // l'harmonisation de toutes les analyses suivantes de la meme affaire.
 var PPSPS_ITEMS_TRANSVERSES = [8, 9, 18]; // Plan de circulation / Approvisionnements / Coherence PGC
+
+// calculerAlertesTransversesPPSPS : factorise le calcul deja fait a 3 endroits
+// (ppspsHarmonisationPanel, genererHarmonisationNative) des points transverses
+// (circulation/approvisionnements/coherence PGC) restes Incomplet/Absent sur
+// au moins une analyse PPSPS de l'affaire. Reutilise ici pour le PGC natif
+// (09/12, point #15 d'Alain : "pourquoi les alertes concretes de
+// chevauchements/retards disponibles sont absentes" -- l'harmonisation
+// PPSPS calcule deja ces alertes mais le PGC, genere par un moteur
+// totalement separe, ne les lisait jamais).
+function calculerAlertesTransversesPPSPS(analyses) {
+  var alertes = [];
+  (analyses || []).forEach(function (a) {
+    (a.items || []).forEach(function (it) {
+      if (PPSPS_ITEMS_TRANSVERSES.indexOf(it.n) !== -1 && (it.statut === 'I' || it.statut === 'A')) {
+        alertes.push({ ent: a.entNom || 'Entreprise', label: it.label, statut: it.statut, obs: it.obs });
+      }
+    });
+  });
+  return alertes;
+}
 
 function ppspsStatutSelect(n) {
   return '<select id="ppsps-item' + n + '-statut" style="padding:8px;border:1px solid var(--border);border-radius:6px;font-family:inherit;font-size:13px;flex:0 0 92px;">'
