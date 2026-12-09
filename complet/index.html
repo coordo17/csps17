@@ -1254,6 +1254,8 @@
           <button type="button" class="btn btn-outline btn-sm" style="margin-left:4px;" onclick="ouvrirFaitsPlans()">Accès / Clôture (Plans)</button>
           <button type="button" class="btn btn-outline btn-sm" style="margin-left:4px;" onclick="document.getElementById('import-vrac-input').click()" title="Selectionnez un dossier entier (sous-dossiers compris) : CSPS17 classe chaque fichier automatiquement">&#128193; Importer un dossier</button>
           <input type="file" id="import-vrac-input" webkitdirectory directory multiple style="display:none;" onchange="importerDossierVrac(event)">
+          <button type="button" class="btn btn-outline btn-sm" style="margin-left:4px;" onclick="document.getElementById('compare-vrac-input').click()" title="Selectionnez un dossier : CSPS17 compare avec ce qui est deja au dossier (nom + contenu) et ne vous montre que les fichiers pas encore deposes, a cocher avant import.">&#128269;&#128193; Comparer un dossier</button>
+          <input type="file" id="compare-vrac-input" webkitdirectory directory multiple style="display:none;" onchange="comparerDossierVrac(event)">
           <button type="button" class="btn btn-primary btn-sm" style="margin-left:8px;" onclick="lancerAssistantDepouillement()">&#129517; Assistant de depouillement guide</button>
           <button type="button" class="btn btn-primary btn-sm" style="margin-left:8px;" onclick="relireChantier()">&#128269; Relire le chantier</button>
           <button type="button" class="btn btn-primary btn-sm" style="margin-left:8px;background:#b45309;" onclick="ouvrirVueEnsemblePGC()" title="Liste tout ce qui reste a trancher avant de generer le PGC (assistant, mise en commun des moyens, categories a-f, lot cloture, phasage) -- chaque ligne ouvre directement l'endroit a corriger.">&#9888;&#65039; Vue d'ensemble PGC</button>
@@ -4400,6 +4402,123 @@ async function importerDossierVrac(event) {
     html += '<p style="margin-top:12px;font-size:12px;color:var(--text-light);">Pensez \u00e0 cliquer sur \u00ab Relire le chantier \u00bb pour compl\u00e9ter les fiches de faits (amiante, r\u00e9seaux, planning...) des documents d\u00e9pos\u00e9s.</p>';
   }
   openDocModal('Import en lot', html, null, null);
+  renderDocsGrid();
+}
+
+// ============================================================================
+// Comparer un dossier (09/12, demande d'Alain, "pour arriver a ne plus rien
+// oublier") : contrairement a "Importer un dossier" (qui classe ET depose
+// tout de suite tout ce qui n'est pas deja au dossier), ce bouton classe le
+// contenu d'un dossier choisi, le compare au registre DEJA depose pour
+// l'affaire ouverte (meme detection de doublon par nom+contenu que
+// trouverDoublonRJC/deposerPieceDossier -- jamais un second mecanisme qui
+// pourrait diverger), et affiche une liste a COCHER des seuls fichiers pas
+// encore au dossier -- rien n'est depose avant qu'Alain ne valide sa
+// selection (il peut decocher les fichiers inutiles). Une fois valide, le
+// depot reutilise exactement deposerPieceDossier (meme classement, meme
+// ouverture de fiche le cas echeant), donc "Relire le chantier" puis
+// l'Assistant de depouillement guide retrouvent ensuite tout normalement.
+// Volontairement plus simple que l'import en lot sur un point : ne tente
+// pas de pre-remplir "Identification de l'operation" ni de reperer un
+// Contrat/Convention au passage (reserve au tout premier import d'une
+// affaire, via "Importer un dossier") -- ce bouton sert a completer une
+// affaire deja en cours.
+var _comparerDossierEtat = { affaireId: null, nouveaux: [] };
+async function comparerDossierVrac(event) {
+  var files = Array.prototype.slice.call(event.target.files || []);
+  event.target.value = '';
+  if (!files.length) return;
+  var affaire = currentAffaireObj();
+  if (!affaire) { showToast('Ouvrez (ou créez) l\'affaire avant de comparer un dossier', 'error'); return; }
+  showToast('Comparaison de ' + files.length + ' fichier(s) avec le dossier CSPS17 en cours...', '');
+
+  var ignores = 0, dejaPresents = [], nouveaux = [], nonReconnus = 0;
+  for (var fi = 0; fi < files.length; fi++) {
+    var f = files[fi];
+    if (normFichierClassement(f.name).indexOf('csps17_') === 0) { ignores++; continue; }
+    var ext = (/\.[a-z0-9]+$/i.exec(f.name || '') || [''])[0].toLowerCase();
+    if (EXT_IGNOREES_VRAC.indexOf(ext) >= 0) { ignores++; continue; }
+    var t = deviserTypePiece(f.name);
+    var parContenu = false;
+    if (!t) {
+      var texteRapide = await texteRapideClassement(f);
+      t = classerTexteParContenu(texteRapide);
+      parContenu = !!t;
+    }
+    if (!t) { nonReconnus++; continue; }
+    var hash = await empreinteFichier(f);
+    var doublon = trouverDoublonRJC(affaire, t, f.name, hash);
+    if (doublon) { dejaPresents.push(f.name); continue; }
+    nouveaux.push({ file: f, type: t, parContenu: parContenu });
+  }
+
+  _comparerDossierEtat = { affaireId: affaire.id, nouveaux: nouveaux };
+
+  if (!nouveaux.length) {
+    var msgRien = '<p>Tous les fichiers de ce dossier (' + files.length + ' au total) sont déjà au dossier de cette affaire';
+    msgRien += dejaPresents.length ? ' (' + dejaPresents.length + ' reconnu(s) comme déjà déposé(s))' : '';
+    msgRien += ignores ? ', ' + ignores + ' ignoré(s) (générés par CSPS17 ou sans rapport)' : '';
+    msgRien += nonReconnus ? ', ' + nonReconnus + ' non reconnu(s) (à vérifier à la main si besoin)' : '';
+    msgRien += '.</p>';
+    openDocModal('Comparaison du dossier', msgRien, null, null);
+    return;
+  }
+
+  var parType = {};
+  nouveaux.forEach(function (n, idx) { (parType[n.type] = parType[n.type] || []).push(idx); });
+  var html = '<p style="margin-bottom:10px;font-size:13px;color:var(--text-light);">'
+    + nouveaux.length + ' fichier(s) trouvé(s) dans ce dossier et <strong>pas encore</strong> au dossier de cette affaire'
+    + (dejaPresents.length ? ' (' + dejaPresents.length + ' autre(s) déjà présent(s), ignoré(s) automatiquement)' : '')
+    + '. Décochez ceux que vous ne voulez pas importer, puis validez.</p>'
+    + '<div style="display:flex;flex-direction:column;gap:10px;">';
+  Object.keys(parType).forEach(function (t) {
+    var def = CIBLES_RECLASSEMENT.filter(function (p) { return p.ref === t; })[0];
+    html += '<div><div style="font-weight:700;font-size:13px;margin-bottom:4px;">' + icEscAttr(def ? def.title : t) + '</div>';
+    parType[t].forEach(function (idx) {
+      var n = nouveaux[idx];
+      html += '<label style="display:flex;align-items:center;gap:8px;font-size:13px;padding:3px 0;">'
+        + '<input type="checkbox" class="compare-vrac-cb" data-idx="' + idx + '" checked>'
+        + icEscAttr(n.file.name) + (n.parContenu ? ' <span style="color:var(--text-light);font-size:11px;">(classé d\'après son contenu, nom peu explicite — à vérifier)</span>' : '')
+        + '</label>';
+    });
+    html += '</div>';
+  });
+  html += '</div>';
+  openDocModal('Comparaison du dossier — nouveaux fichiers', html, 'Importer la sélection', function () {
+    appliquerComparaisonDossierVrac();
+  });
+}
+async function appliquerComparaisonDossierVrac() {
+  var affaire = currentAffaireObj();
+  if (!affaire || affaire.id !== _comparerDossierEtat.affaireId) {
+    showToast('L\'affaire a changé depuis la comparaison, recommencez', 'error'); return;
+  }
+  var idxCoches = Array.prototype.slice.call(document.querySelectorAll('.compare-vrac-cb:checked')).map(function (cb) { return parseInt(cb.getAttribute('data-idx'), 10); });
+  if (!idxCoches.length) { showToast('Aucun fichier sélectionné', 'error'); return; }
+  showToast('Import de ' + idxCoches.length + ' document(s)...', '');
+  var bilan = {}, doublons = 0, erreurs = 0;
+  _suspendPersistAffaires = true;
+  try {
+    for (var i = 0; i < idxCoches.length; i++) {
+      var n = _comparerDossierEtat.nouveaux[idxCoches[i]];
+      if (!n) continue;
+      var statut = await deposerPieceDossier(affaire, n.file, n.type, true);
+      bilan[n.type] = (bilan[n.type] || 0) + (statut === 'ok' ? 1 : 0);
+      if (statut === 'doublon') doublons++;
+      else if (statut === 'erreur') erreurs++;
+    }
+  } finally {
+    _suspendPersistAffaires = false;
+    persistAffaires();
+  }
+  var html = '<p style="margin-bottom:8px;">Import terminé : <strong>' + (idxCoches.length - doublons - erreurs) + '</strong> document(s) ajouté(s) au registre.</p>';
+  var lignesBilan = Object.keys(bilan).filter(function (t) { return bilan[t] > 0; }).map(function (t) {
+    var def = CIBLES_RECLASSEMENT.filter(function (p) { return p.ref === t; })[0];
+    return '<li>' + icEscAttr(def ? def.title : t) + ' — ' + bilan[t] + '</li>';
+  }).join('');
+  if (lignesBilan) html += '<ul style="margin:0 0 10px 18px;font-size:13px;">' + lignesBilan + '</ul>';
+  html += '<p style="margin-top:12px;font-size:12px;color:var(--text-light);">Pensez à cliquer sur « Relire le chantier », puis à repasser l\'Assistant de dépouillement guidé pour tout retrouver.</p>';
+  openDocModal('Import de la sélection', html, null, null);
   renderDocsGrid();
 }
 
