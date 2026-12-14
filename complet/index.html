@@ -1258,6 +1258,7 @@
           <input type="file" id="compare-vrac-input" webkitdirectory directory multiple style="display:none;" onchange="comparerDossierVrac(event)">
           <button type="button" class="btn btn-primary btn-sm" style="margin-left:8px;" onclick="lancerAssistantDepouillement()">&#129517; Assistant de depouillement guide</button>
           <button type="button" class="btn btn-primary btn-sm" style="margin-left:8px;" onclick="relireChantier()">&#128269; Relire le chantier</button>
+          <button type="button" class="btn btn-primary btn-sm" style="margin-left:8px;background:#15803d;" onclick="relectureGuideeComplete()" title="Pour un chantier deja depouille : rafraichit silencieusement les extractions CBT/Plans puis ouvre automatiquement, l'une apres l'autre, chaque fiche de relecture (Reseaux/contraintes, Mesures de coordination, Risques par lot, Planning, Phasage, Dechets/Base vie/Exploitation, Acces/Cloture), et termine par l'Assistant de depouillement guide. Rien n'est enregistre a votre place : chaque fiche s'ouvre normalement, Enregistrer ou Annuler passe simplement a la suivante.">&#9654;&#65039; Revue complète guidée</button>
           <button type="button" class="btn btn-primary btn-sm" style="margin-left:8px;background:#b45309;" onclick="ouvrirVueEnsemblePGC()" title="Liste tout ce qui reste a trancher avant de generer le PGC (assistant, mise en commun des moyens, categories a-f, lot cloture, phasage) -- chaque ligne ouvre directement l'endroit a corriger.">&#9888;&#65039; Vue d'ensemble PGC</button>
         </div>
         <div id="pieces-section" style="display:none;margin-bottom:20px;">
@@ -6477,6 +6478,54 @@ async function reanalyserCBTDeposes() {
   msg += ' — pensez à revérifier « Faits CBT » et « Faits Plans/PIC » (complétés seulement si encore vides)';
   if (erreurs.length) msg += '. Non relisible(s) : ' + erreurs.join(', ');
   showToast(msg, 'success');
+}
+
+// [14/12, demande d'Alain : "pour un chantier deja lu avoir un bouton qui
+// reprenne tout d'un coup et qui finisse par l'Assistant de depouillement
+// guide, ca l'ouvre a la fin tout simplement"] Enchaine automatiquement,
+// pour un chantier deja entierement depouille, la sequence qu'Alain
+// validait fiche par fiche a la main (cf. echange du 14/12) : rafraichit
+// d'abord silencieusement les extractions CBT/Plans (reanalyserCBTDeposes,
+// seule fonction qui reprend TOUT ce qui est deja depose quel que soit
+// documentsLus), puis ouvre l'une apres l'autre chaque fiche de relecture
+// -- des qu'Alain Enregistre OU Annule la fiche en cours, la suivante
+// s'ouvre toute seule (cf. le hook dans closeModal() plus bas) -- et
+// termine par l'Assistant de depouillement guide. RIEN n'est jamais
+// enregistre a la place d'Alain : chaque fiche reste la saisie habituelle
+// (ses boutons Enregistrer/Annuler ne changent pas), seul l'enchainement
+// est automatise. Etat garde dans une seule variable module-level, nulle
+// en dehors d'une sequence en cours -- donc sans aucun effet sur une
+// ouverture/fermeture de fiche isolee, hors de ce parcours guide.
+var _sequenceRevueGuidee = null; // { etapes: [{label, fn}], index } ou null si aucune sequence en cours
+function _avancerSequenceRevue() {
+  if (!_sequenceRevueGuidee) return;
+  var seq = _sequenceRevueGuidee;
+  if (seq.index >= seq.etapes.length) { _sequenceRevueGuidee = null; return; }
+  var etape = seq.etapes[seq.index];
+  seq.index++;
+  showToast('Revue guidée (' + seq.index + '/' + seq.etapes.length + ') : ' + etape.label, 'success');
+  etape.fn();
+}
+async function relectureGuideeComplete() {
+  var affaire = currentAffaireObj();
+  if (!affaire) { showToast('Ouvrez une affaire avant de lancer la revue complète', 'error'); return; }
+  if (_sequenceRevueGuidee) { showToast('Une revue guidée est déjà en cours pour cette affaire', 'error'); return; }
+  showToast('Revue complète : rafraîchissement des extractions CBT/Plans en cours...', 'success');
+  await reanalyserCBTDeposes();
+  _sequenceRevueGuidee = {
+    index: 0,
+    etapes: [
+      { label: 'Réseaux / contraintes du site', fn: function () { ouvrirFaitsContraintesDepuisDocuments(); } },
+      { label: 'Mesures de coordination par type de travaux spécifique', fn: function () { ouvrirMesuresCoordination(); } },
+      { label: 'Risques et mesures par lot (CBT)', fn: function () { ouvrirRisquesParLot(); } },
+      { label: 'Planning / co-activités', fn: function () { ouvrirFaitsPlanning(); } },
+      { label: 'Phasage par période', fn: function () { ouvrirPeriodesPlanning(); } },
+      { label: 'Déchets / Base vie / Exploitation (CBT)', fn: function () { ouvrirFaitsCBT(); } },
+      { label: 'Accès / Clôture (Plans)', fn: function () { ouvrirFaitsPlans(); } },
+      { label: 'Assistant de dépouillement guidé (étape finale)', fn: function () { lancerAssistantDepouillement(); } }
+    ]
+  };
+  _avancerSequenceRevue();
 }
 // [Portage PGC, pt.6 liste du 26/11, confirme par Alain : "je ne remplis
 // rien, tout est fait automatiquement par harmo" + rappel "harmo ne se sert
@@ -16472,7 +16521,17 @@ async function analyserPPSPSImportDeterministe(file) {
   }
 }
 
-function closeModal() { document.getElementById('modal-overlay').classList.remove('open'); document.body.classList.remove('modal-select-lock'); }
+function closeModal() {
+  document.getElementById('modal-overlay').classList.remove('open');
+  document.body.classList.remove('modal-select-lock');
+  // [14/12] Pendant une "revue guidée" (cf. relectureGuideeComplete), chaque
+  // fermeture de fiche -- qu'Alain ait Enregistre ou Annule -- declenche
+  // l'ouverture de la fiche suivante de la sequence. setTimeout(...,30) pour
+  // laisser onConfirm (l'enregistrement de la fiche qui vient de se fermer)
+  // s'executer en premier : openDocModal appelle closeModal() PUIS onConfirm()
+  // de facon synchrone, dans cet ordre.
+  if (_sequenceRevueGuidee) setTimeout(_avancerSequenceRevue, 30);
+}
 
 // ── SAUVEGARDES (export / import de toutes les affaires) ────────────────────
 async function exporterSauvegarde(){
