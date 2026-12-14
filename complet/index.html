@@ -5344,15 +5344,20 @@ function enregistrerFaitsPlomb(affaire, fichierNom, entryId) {
 // hydrocarbures, pesticides...) depose au dossier n'avait ni fiche de faits
 // ni case dans le PGC -- seuls amiante et plomb etaient suivis (cf.
 // faitsVierges). Meme logique que l'amiante/le plomb (source +
-// documentsLus pour ne jamais reproposer un document deja relu), mais SANS
-// detection automatique de la presence/des contaminants dans le texte :
-// contrairement au CREP plomb (tableau de mesures normalise, seuil fixe),
-// un rapport de pollution des sols est redige librement par chaque bureau
-// d'etudes (structure, unites, seuils reglementaires variables selon le
-// polluant) -- tenter une extraction automatique serait peu fiable. La
-// fiche s'ouvre donc vide, Alain la remplit lui-meme a partir du rapport
-// (meme principe deliberement manuel que faits.reseaux/faits.contraintes
-// ci-dessous).
+// documentsLus pour ne jamais reproposer un document deja relu).
+// 14/12 (demande d'Alain : "ça reste des paragraphes à lire, il doit bien
+// y avoir des termes définis") : contrairement au CREP plomb (tableau de
+// mesures normalise, seuil fixe), un rapport de pollution des sols reste
+// redige librement par chaque bureau d'etudes pour sa CONCLUSION -- mais
+// la methodologie nationale "sites et sols pollues" (SSP, BRGM/ADEME) et
+// la nomenclature des substances analysees (HAP, BTEX, PCB, metaux
+// lourds, COHV, pesticides...) sont, elles, normalisees et stables d'un
+// bureau a l'autre. Verifie par recherche web puis confronte au "Plan de
+// gestion depolution" reel de l'affaire Auray (cf.
+// repererFaitsPollutionDepuisTexte) : on propose desormais presence +
+// contaminants quand un signal de presence explicite est trouve (jamais
+// sur la simple presence du mot "pollution", trop ambigu) -- sinon la
+// fiche reste entierement manuelle, comme avant cet ajout.
 // ============================================================================
 // 09/12 (demande d'Alain, suite a l'audit Chalonnes : des rapports
 // amiante/plomb reels sont nommes par un simple code de zone, ex. "52542
@@ -5372,30 +5377,87 @@ function _reclasserDiagParContenu(texte, zoneHint) {
   if (propPb) return { type: 'plomb', proposition: propPb };
   return null;
 }
+// 14/12 (demande d'Alain : "ça reste des paragraphes à lire, il doit bien
+// y avoir des termes définis") : la terminologie des RAPPORTS DE POLLUTION
+// DES SOLS en France suit la methodologie nationale "sites et sols
+// pollues" (SSP, BRGM/ADEME/MTE) -- verifiee par recherche web puis
+// confrontee aux vrais documents d'Alain (le "Plan de gestion depolution"
+// de l'affaire Auray reelle, qui conclut a une pollution averee) :
+// "dépassement des seuils/valeurs de référence", "pollution identifiée /
+// mise en évidence / avérée", "panache de pollution", "impact confirmé
+// dans les sols". A l'inverse, le mot "nappe"/"pollution" seul ne suffit
+// JAMAIS (un rapport parle de methodologie meme quand le site est sain,
+// cf. le commentaire plus haut sur l'heterogeneite des bureaux) -- on
+// n'extrait les contaminants (liste de substances normalisee par les
+// labos, donc stable d'un bureau a l'autre : HAP, BTEX, PCB, metaux
+// lourds, COHV, pesticides/drines...) que DANS la fenetre d'un signal de
+// presence reellement trouve, jamais sur tout le document. Si aucun
+// signal de presence n'est trouve, on ne propose RIEN (ni coche ni
+// contaminant) -- le defaut reste la saisie manuelle, exactement comme
+// avant cet ajout.
+var CONTAMINANTS_SOLS_DICO = [
+  { label: 'Hydrocarbures totaux (C10-C40)', re: /hydrocarbures?\s+totaux|indice\s+hydrocarbure/i },
+  { label: 'HAP (hydrocarbures aromatiques polycycliques)', re: /\bHAP\b|hydrocarbures\s+aromatiques\s+polycycliques/i },
+  { label: 'BTEX', re: /\bBTEX\b|benz[eè]ne|tolu[eè]ne|[ée]thylbenz[eè]ne|xyl[eè]nes?/i },
+  { label: 'Métaux lourds (plomb, arsenic, cadmium, mercure...)', re: /m[ée]taux\s+lourds|\barsenic\b|\bcadmium\b|\bmercure\b|chrome\s+(?:total|VI)|\bnickel\b/i },
+  { label: 'PCB', re: /\bPCB\b|polychlorobiph[ée]nyle/i },
+  { label: 'Pesticides / produits de traitement du bois', re: /pesticide|\bdrine[s]?\b|organochlor[ée]|produits?\s+de\s+traitement\s+du\s+bois/i },
+  { label: 'COHV (solvants chlorés)', re: /\bCOHV\b|organohalog[ée]n[ée]|solvants?\s+chlor[ée]s?|trichlor[ée]thyl[èe]ne|perchlor[ée]thyl[èe]ne/i },
+];
+var RE_POLLUTION_PRESENCE = /d[ée]passement[s]?\s+(?:des?\s+)?(?:seuils?|valeurs?\s+de\s+r[ée]f[ée]rence)|pollution\s+(?:identifi[ée]e?s?|mise\s+en\s+[ée]vidence|av[ée]r[ée]e)|panache[s]?\s+de\s+pollution|impact\s+(?:dans\s+les\s+sols\s+)?(?:est\s+|a\s+[ée]t[ée]\s+)?confirm[ée]|sols?\s+impact[ée]s?\b|concentrations?\s+(?:anormales?|sup[ée]rieures?\s+(?:[àa]|aux)\s)/gi;
+function repererFaitsPollutionDepuisTexte(texte) {
+  var res = { contaminants: [] };
+  if (!texte) return res;
+  var m, vus = {};
+  RE_POLLUTION_PRESENCE.lastIndex = 0;
+  while ((m = RE_POLLUTION_PRESENCE.exec(texte))) {
+    var d = Math.max(0, m.index - 150), f = Math.min(texte.length, m.index + m[0].length + 200);
+    var fen = texte.slice(d, f).replace(/\s+/g, ' ').trim();
+    if (_estDansSommaireOuListe(fen)) continue;
+    if (!res.presence) res.presence = { extrait: fen.slice(0, 220) };
+    CONTAMINANTS_SOLS_DICO.forEach(function (c) {
+      if (!vus[c.label] && c.re.test(fen)) { vus[c.label] = true; res.contaminants.push(c.label); }
+    });
+  }
+  return res;
+}
 async function ouvrirFaitsPollutionDepuisFichier(file, entryId) {
-  var reclasse = null;
+  var reclasse = null, propPollution = null;
   try {
     var texte = await extraireTexteFichier(file);
     reclasse = _reclasserDiagParContenu(texte, extraireZoneDepuisNomDiag(file.name));
+    if (!reclasse) propPollution = repererFaitsPollutionDepuisTexte(texte);
   } catch (err) { /* document illisible : ouvre la fiche pollution vide, cf. ci-dessous */ }
   if (reclasse && reclasse.type === 'amiante') { ouvrirFaitsAmiante(file.name, reclasse.proposition, entryId); return; }
   if (reclasse && reclasse.type === 'plomb') { ouvrirFaitsPlomb(file.name, reclasse.proposition, entryId); return; }
-  ouvrirFaitsPollution(file && file.name, null, entryId);
+  ouvrirFaitsPollution(file && file.name, (propPollution && propPollution.presence) ? propPollution : null, entryId);
 }
 function ouvrirFaitsPollution(fichierNom, proposition, entryId) {
   var affaire = currentAffaireObj();
   if (!affaire) { showToast('Ouvrez une affaire avant de saisir ces faits', 'error'); return; }
   var f = affaireFaits(affaire).pollution;
+  // 14/12 (demande d'Alain) : proposition de presence + contaminants,
+  // reperee par termes normalises (cf. repererFaitsPollutionDepuisTexte)
+  // -- jamais ecrite tant qu'Alain ne clique pas sur Enregistrer, et
+  // n'ecrase jamais une case deja cochee/decochee (meme principe que
+  // presenceAff pour l'amiante).
+  var presenceAff = f.presence || !!(proposition && proposition.presence);
+  var contaminantsAff = f.contaminants || ((proposition && proposition.contaminants && proposition.contaminants.length) ? proposition.contaminants.join(', ') : '');
+  var noteProp = '';
+  if (proposition && proposition.presence) {
+    noteProp = '<p style="margin-bottom:10px;font-size:12.5px;color:#B45309;background:#fffbe6;border:1px solid #fde68a;border-radius:6px;padding:6px 10px;"><strong>Repéré automatiquement dans le document (termes normalisés, à vérifier) :</strong> « ' + icEscAttr(proposition.presence.extrait) + ' ».</p>';
+  }
   var html = '<p style="margin-bottom:10px;font-size:13px;color:var(--text-light);">'
     + (fichierNom ? 'Document depose : <strong>' + icEscAttr(fichierNom) + '</strong>. ' : '')
     + 'Ces faits alimentent le §2 (Diagnostics) et la fiche risque "terrassement/VRD" du §3 du PGC. Laissez vide si non concerne. '
-    + 'Aucune lecture automatique du rapport (trop heterogene d\'un bureau d\'etudes a l\'autre) : a renseigner vous-meme a partir du document.</p>'
+    + 'Lecture automatique limitée aux termes normalisés d’un rapport de pollution des sols (dépassement de seuils, pollution identifiée, substances recherchées) -- pas de conclusion devinée : relisez et complétez.</p>'
+    + noteProp
     + '<div class="field" style="margin-bottom:10px;"><label style="display:flex;align-items:center;gap:8px;text-transform:none;font-size:14px;">'
-    + '<input type="checkbox" id="faits-pol-presence"' + (f.presence ? ' checked' : '') + '> Pollution des sols identifiee</label></div>'
+    + '<input type="checkbox" id="faits-pol-presence"' + (presenceAff ? ' checked' : '') + '> Pollution des sols identifiee</label></div>'
     + '<div class="field" style="margin-bottom:10px;"><label>Localisation / zones concernees</label>'
     + '<input type="text" id="faits-pol-loc" value="' + icEscAttr(f.localisation) + '" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:6px;" placeholder="Ex: zone ancien atelier, sondages S3/S4"></div>'
     + '<div class="field" style="margin-bottom:10px;"><label>Contaminants identifies</label>'
-    + '<input type="text" id="faits-pol-contaminants" value="' + icEscAttr(f.contaminants) + '" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:6px;" placeholder="Ex: hydrocarbures C10-C40, pesticides organochlores, chlorophenols"></div>'
+    + '<input type="text" id="faits-pol-contaminants" value="' + icEscAttr(contaminantsAff) + '" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:6px;' + (contaminantsAff && !f.contaminants ? 'background:#fffbe6;' : '') + '" placeholder="Ex: hydrocarbures C10-C40, pesticides organochlores, chlorophenols"></div>'
     + '<div class="form-row"><div class="field"><label>Date du rapport</label>'
     + '<input type="text" id="faits-pol-date" value="' + icEscAttr(f.date_rapport) + '" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:6px;" placeholder="JJ/MM/AAAA"></div>'
     + '<div class="field"><label>Bureau / operateur</label>'
@@ -5438,7 +5500,7 @@ function enregistrerFaitsPollution(affaire, fichierNom, entryId) {
 // simple code de zone (bug Chalonnes, "52542 D2.pdf") est ainsi route vers
 // sa vraie fiche au lieu de "pollution".
 async function relireDocumentPollutionAuto(entry) {
-  var reclasse = null;
+  var reclasse = null, propPollution = null;
   try {
     if (entry && entry.fichierPath) {
       var donnee = await FichiersLocaux.lire(entry.fichierPath);
@@ -5447,12 +5509,13 @@ async function relireDocumentPollutionAuto(entry) {
         var file = new File([blob], entry.fichierNom || 'document.pdf', { type: entry.fichierType || blob.type });
         var texte = await extraireTexteFichier(file);
         reclasse = _reclasserDiagParContenu(texte, extraireZoneDepuisNomDiag(entry.fichierNom));
+        if (!reclasse) propPollution = repererFaitsPollutionDepuisTexte(texte);
       }
     }
   } catch (err) { /* document illisible : ouvre la fiche pollution vide */ }
   if (reclasse && reclasse.type === 'amiante') { ouvrirFaitsAmiante(entry && entry.fichierNom, reclasse.proposition, entry && entry.id); return; }
   if (reclasse && reclasse.type === 'plomb') { ouvrirFaitsPlomb(entry && entry.fichierNom, reclasse.proposition, entry && entry.id); return; }
-  ouvrirFaitsPollution(entry && entry.fichierNom, null, entry && entry.id);
+  ouvrirFaitsPollution(entry && entry.fichierNom, (propPollution && propPollution.presence) ? propPollution : null, entry && entry.id);
 }
 // Relecture groupee de tous les DIAG "autres" pas encore relus (meme
 // principe que relireTousDocumentsAmiante/Plomb) -- tente d'abord le
@@ -5475,10 +5538,10 @@ async function relireTousDocumentsPollution() {
   if (!aLire.length) { showToast('Tous les autres documents diagnostic sont deja relus', 'info'); return; }
   var idsAmiante = [], propAmiante = null, nomsAmiante = [];
   var idsPlomb = [], propPlomb = null, nomsPlomb = [];
-  var idsAutres = [], nomsAutres = [];
+  var idsAutres = [], nomsAutres = [], propPollution = null;
   for (var i = 0; i < aLire.length; i++) {
     var entry = aLire[i];
-    var reclasse = null;
+    var reclasse = null, propPollutionDoc = null;
     try {
       if (entry.fichierPath) {
         var donnee = await FichiersLocaux.lire(entry.fichierPath);
@@ -5487,6 +5550,7 @@ async function relireTousDocumentsPollution() {
           var file = new File([blob], entry.fichierNom || 'document.pdf', { type: entry.fichierType || blob.type });
           var texte = await extraireTexteFichier(file);
           reclasse = _reclasserDiagParContenu(texte, extraireZoneDepuisNomDiag(entry.fichierNom));
+          if (!reclasse) propPollutionDoc = repererFaitsPollutionDepuisTexte(texte);
         }
       }
     } catch (err) { /* document illisible : reste dans "autres" */ }
@@ -5502,11 +5566,15 @@ async function relireTousDocumentsPollution() {
       propPlomb.localisation = fusionnerLocalisationListe(propPlomb.localisation, reclasse.proposition.localisation);
     } else {
       idsAutres.push(entry.id); nomsAutres.push(entry.fichierNom || entry.objet);
+      if (propPollutionDoc && propPollutionDoc.presence) {
+        if (!propPollution) propPollution = { presence: propPollutionDoc.presence, contaminants: [] };
+        propPollutionDoc.contaminants.forEach(function (c) { if (propPollution.contaminants.indexOf(c) === -1) propPollution.contaminants.push(c); });
+      }
     }
   }
   if (idsAmiante.length) { ouvrirFaitsAmiante(nomsAmiante.length + ' rapport(s) amiante relu(s) : ' + nomsAmiante.join(', '), propAmiante, idsAmiante); return; }
   if (idsPlomb.length) { ouvrirFaitsPlomb(nomsPlomb.length + ' rapport(s) plomb relu(s) : ' + nomsPlomb.join(', '), propPlomb, idsPlomb); return; }
-  ouvrirFaitsPollution(nomsAutres.length + ' document(s) : ' + nomsAutres.join(', '), null, idsAutres);
+  ouvrirFaitsPollution(nomsAutres.length + ' document(s) : ' + nomsAutres.join(', '), propPollution, idsAutres);
 }
 
 // ============================================================================
