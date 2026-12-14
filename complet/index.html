@@ -6360,32 +6360,60 @@ function extraireFaitsCBTParLot(texte) {
 // de depot), jamais en ecrasant une inclusion/mesure deja validee par
 // Alain (on n'ajoute que les points absents, on ne touche jamais un point
 // deja present).
+// 14/12 (constat d'Alain, en revérifiant les 4 chantiers : les fiches
+// "Faits CBT (déchets/base vie/...)" et "Faits Plans/PIC (accès/clôture)"
+// restent vides pour un chantier dont les CBT/Plans sont déjà marqués
+// "lus" depuis longtemps -- "ça devrait se remplir automatiquement si
+// nous avons les phrases écrites dans les CBT") : jusqu'ici, ce bouton ne
+// relisait que cbtPoints/cbtInterfaces avec le catalogue de thèmes actuel
+// (cf. commentaire du 03/12 ci-dessus) -- jamais f.cbt.dechets/base_vie/
+// exploitation/energie/stockages/cloture ni f.plans.acces/cloture/
+// observations, qui ne sont (re)calcules qu'au DEPOT d'un document encore
+// non lu (ouvrirFaitsCBTDepuisFichier/ouvrirFaitsPlansDepuisFichier), donc
+// jamais revus avec les fenetres d'extraction corrigees (ex. le correctif
+// du jour sur repererClauseCBT) une fois tous les documents deja "lus".
+// On relit desormais aussi TOUS les CBT et TOUS les Plans deja deposes
+// (jamais filtre sur documentsLus, comme pour cbtPoints/cbtInterfaces
+// ci-dessus) et on fusionne ces 2 fiches avec fusionnerPropositionCBT --
+// qui ne remplit jamais un champ deja renseigne par Alain, ne fait que
+// completer ce qui est encore vide.
 async function reanalyserCBTDeposes() {
   var affaire = currentAffaireObj();
   if (!affaire) { showToast('Ouvrez une affaire avant de relancer cette analyse', 'error'); return; }
   var entrees = (affaire.rjc || []).filter(function (e) { return e.docRef === 'CBT' && (e.fichierPath || e.fichierData); });
-  if (!entrees.length) { showToast('Aucun CBT déposé avec fichier attaché sur cette affaire.', 'error'); return; }
+  var entreesPlans = (affaire.rjc || []).filter(function (e) { return e.docRef === 'PLANS' && (e.fichierPath || e.fichierData); });
+  if (!entrees.length && !entreesPlans.length) { showToast('Aucun CBT ou Plan déposé avec fichier attaché sur cette affaire.', 'error'); return; }
   var f = affaireFaits(affaire);
   if (!f.cbtPoints) f.cbtPoints = {};
   if (!f.cbtInterfaces) f.cbtInterfaces = [];
   var nNouveauxPoints = 0, nNouvellesInterfaces = 0, nLus = 0, erreurs = [];
-  showToast('Relecture de ' + entrees.length + ' CBT en cours...', 'success');
+  var propCbt = {}, propPlans = {};
+  showToast('Relecture de ' + (entrees.length + entreesPlans.length) + ' document(s) en cours...', 'success');
+  async function lireFichierEntree(e, fallbackNom) {
+    var blob;
+    if (e.fichierPath) {
+      var r = await fetch('/api/rjc-file?path=' + encodeURIComponent(e.fichierPath));
+      if (!r.ok) throw new Error('fichier introuvable');
+      blob = await r.blob();
+    } else {
+      blob = dataUrlVersBlob(e.fichierData);
+    }
+    return new File([blob], e.fichierNom || e.ref || fallbackNom, { type: e.fichierType || blob.type || '' });
+  }
   for (var i = 0; i < entrees.length; i++) {
     var e = entrees[i];
     var nomFichier = e.fichierNom || e.ref || ('CBT-' + (i + 1));
     try {
-      var blob;
-      if (e.fichierPath) {
-        var r = await fetch('/api/rjc-file?path=' + encodeURIComponent(e.fichierPath));
-        if (!r.ok) throw new Error('fichier introuvable');
-        blob = await r.blob();
-      } else {
-        blob = dataUrlVersBlob(e.fichierData);
-      }
-      var file = new File([blob], nomFichier, { type: e.fichierType || blob.type || '' });
+      var file = await lireFichierEntree(e, 'CBT-' + (i + 1));
       var texte = await extraireTexteFichier(file);
       if (!texte || texte.replace(/\s/g, '').length < 30) continue;
       nLus++;
+      propCbt.dechets = fusionnerPropositionCBT(propCbt.dechets, repererClauseCBT(texte, CBT_DECHETS_MOTS));
+      propCbt.base_vie = fusionnerPropositionCBT(propCbt.base_vie, repererClauseCBT(texte, CBT_BASEVIE_MOTS));
+      propCbt.exploitation = fusionnerPropositionCBT(propCbt.exploitation, repererClauseCBT(texte, CBT_EXPLOITATION_MOTS));
+      propCbt.energie = fusionnerPropositionCBT(propCbt.energie, repererClauseCBT(texte, CBT_ENERGIE_MOTS));
+      propCbt.stockages = fusionnerPropositionCBT(propCbt.stockages, repererClauseCBT(texte, CBT_STOCKAGE_SITE_MOTS));
+      propCbt.cloture = fusionnerPropositionCBT(propCbt.cloture, repererClauseCBT(texte, CBT_CLOTURE_MOTS));
       extraireFaitsInterfacesCBT(texte).forEach(function (p) {
         if (f.cbtInterfaces.some(function (x) { return x.texte === p.texte; })) return;
         f.cbtInterfaces.push({ theme: p.theme, texte: p.texte, source: nomFichier, inclus: false, mesure: '' });
@@ -6406,13 +6434,47 @@ async function reanalyserCBTDeposes() {
       erreurs.push(nomFichier);
     }
   }
+  var nLusPlans = 0;
+  for (var j = 0; j < entreesPlans.length; j++) {
+    var ep = entreesPlans[j];
+    var nomFichierP = ep.fichierNom || ep.ref || ('PLANS-' + (j + 1));
+    try {
+      var fileP = await lireFichierEntree(ep, 'PLANS-' + (j + 1));
+      var texteP = await extraireTexteFichier(fileP);
+      if (!texteP || texteP.replace(/\s/g, '').length < 30) continue;
+      nLusPlans++;
+      propPlans.acces = fusionnerPropositionCBT(propPlans.acces, repererClauseCBT(texteP, PLANS_ACCES_MOTS));
+      propPlans.cloture = fusionnerPropositionCBT(propPlans.cloture, repererClauseCBT(texteP, PLANS_CLOTURE_MOTS));
+      (repererPassagesMultiples(texteP, PLANS_OBSERVATIONS_MOTS, 6) || []).forEach(function (obs) {
+        if (!propPlans.observations) propPlans.observations = [];
+        if (propPlans.observations.indexOf(obs) === -1) propPlans.observations.push(obs);
+      });
+    } catch (err) {
+      erreurs.push(nomFichierP);
+    }
+  }
+  if (nLus && (propCbt.dechets || propCbt.base_vie || propCbt.exploitation || propCbt.energie || propCbt.stockages || propCbt.cloture)) {
+    f.cbt.dechets = fusionnerPropositionCBT(f.cbt.dechets, propCbt.dechets);
+    f.cbt.base_vie = fusionnerPropositionCBT(f.cbt.base_vie, propCbt.base_vie);
+    f.cbt.exploitation = fusionnerPropositionCBT(f.cbt.exploitation, propCbt.exploitation);
+    f.cbt.energie = fusionnerPropositionCBT(f.cbt.energie, propCbt.energie);
+    f.cbt.stockages = fusionnerPropositionCBT(f.cbt.stockages, propCbt.stockages);
+    f.cbt.cloture = fusionnerPropositionCBT(f.cbt.cloture, propCbt.cloture);
+  }
+  if (nLusPlans && (propPlans.acces || propPlans.cloture || (propPlans.observations && propPlans.observations.length))) {
+    f.plans.acces = fusionnerPropositionCBT(f.plans.acces, propPlans.acces);
+    f.plans.cloture = fusionnerPropositionCBT(f.plans.cloture, propPlans.cloture);
+    if (propPlans.observations && propPlans.observations.length) {
+      if (!f.plans.observations) f.plans.observations = [];
+      propPlans.observations.forEach(function (obs) { if (f.plans.observations.indexOf(obs) === -1) f.plans.observations.push(obs); });
+    }
+  }
   persistAffaires();
-  var msg = nLus + ' CBT relu(s) avec la liste de thèmes actuelle';
+  var msg = nLus + ' CBT et ' + nLusPlans + ' Plan(s) relu(s) avec les règles actuelles';
   if (nNouveauxPoints || nNouvellesInterfaces) {
     msg += ' — ' + nNouveauxPoints + ' nouveau(x) point(s) par lot et ' + nNouvellesInterfaces + ' nouvelle(s) interface(s) ajouté(s) (à valider dans « Risques et mesures par lot »)';
-  } else {
-    msg += ' — rien de nouveau à ajouter';
   }
+  msg += ' — pensez à revérifier « Faits CBT » et « Faits Plans/PIC » (complétés seulement si encore vides)';
   if (erreurs.length) msg += '. Non relisible(s) : ' + erreurs.join(', ');
   showToast(msg, 'success');
 }
