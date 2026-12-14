@@ -5601,8 +5601,21 @@ function repererContraintesSiteDepuisTexte(texte) {
 // plusieurs) et fusionne les 2 signaux reperes, chacun garde avec sa
 // source (meme mecanisme fetch que reanalyserCBTDeposes : fichierPath ou
 // fichierData selon comment le fichier a ete depose).
+// 14/12 (constat d'Alain sur Chalonnes : l'etude de sol G2AVP et les
+// essais de permeabilite etaient deposes en DIAG, pas en CONTRAINTES --
+// donc jamais vus par la detection ci-dessus) : on relit aussi les DIAG
+// qui ne sont ni amiante ni plomb (la fiche "Faits pollution des sols"
+// elle-meme reste volontairement sans lecture auto, cf. son texte --
+// seuls les 2 signaux bassin/nappe sont cherches ici, jamais les autres
+// champs de cette fiche).
 async function repererContraintesSiteDepuisDocuments(affaire) {
-  var docs = (affaire.rjc || []).filter(function (e) { return e.docRef === 'CONTRAINTES' && (e.fichierPath || e.fichierData); });
+  var docsContraintes = (affaire.rjc || []).filter(function (e) { return e.docRef === 'CONTRAINTES' && (e.fichierPath || e.fichierData); });
+  var docsDiagAutres = (affaire.rjc || []).filter(function (e) {
+    if (e.docRef !== 'DIAG' || !(e.fichierPath || e.fichierData)) return false;
+    var n = normFichierClassement(e.fichierNom || e.objet || '');
+    return !/amiante|raat/.test(n) && !/plomb|crep/.test(n);
+  });
+  var docs = docsContraintes.concat(docsDiagAutres);
   var res = {};
   for (var i = 0; i < docs.length; i++) {
     var e = docs[i];
