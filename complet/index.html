@@ -6144,8 +6144,25 @@ function repererClauseCBT(texte, motsCles) {
       var reFinPhrase = /[.!?][\s"»]+(?=[A-ZÀ-ÝÉ«"0-9])/g;
       var finPhraseRel = -1, mFinPhrase;
       while ((mFinPhrase = reFinPhrase.exec(zoneAvant))) { finPhraseRel = mFinPhrase.index + mFinPhrase[0].length; }
-      if (finPhraseRel !== -1) {
-        debut = Math.max(0, pos - PLAFOND_DEBUT_PHRASE) + finPhraseRel;
+      // 14/12 (bug trouve par Alain a Saint-Mars-la-Briere, CBT - Clotures.pdf,
+      // "encore un probleme de debut de phrase") : la regex ci-dessus exige
+      // une MAJUSCULE immediatement apres la ponctuation + espaces -- hors,
+      // une clause redigee en liste a puces separe presque toujours la fin
+      // d'une puce de la majuscule qui ouvre la suivante par le caractere
+      // puce lui-meme ("...position fermee. • Dents de requin...") : la
+      // regex ne reconnait alors AUCUNE frontiere propre dans toute la liste,
+      // meme quand les puces s'enchainent clairement, et on retombe sur
+      // l'ancien repli a 40 caracteres qui coupe n'importe ou dans la
+      // phrase. On cherche donc en plus le DERNIER debut de puce dans la
+      // meme fenetre (debut de puce = frontiere tout aussi propre qu'une
+      // fin de phrase) et on retient la frontiere la plus proche du
+      // mot-cle, fin de phrase classique ou puce, peu importe laquelle.
+      var reBullet = /(?:^|\n)[ \t]*[••●◦][ \t]*/g;
+      var bulletRel = -1, mBullet;
+      while ((mBullet = reBullet.exec(zoneAvant))) { bulletRel = mBullet.index + mBullet[0].length; }
+      var finPhraseOuPuceRel = Math.max(finPhraseRel, bulletRel);
+      if (finPhraseOuPuceRel !== -1) {
+        debut = Math.max(0, pos - PLAFOND_DEBUT_PHRASE) + finPhraseOuPuceRel;
         debutPropre = true;
       } else {
         // Aucune fin de phrase reperee dans la fenetre large (debut de
