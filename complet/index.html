@@ -1243,7 +1243,7 @@
              chaque appel) -- deplaces ici pour etre reellement visibles. -->
         <div style="margin-bottom:14px;">
           <button type="button" class="btn btn-outline btn-sm" onclick="ouvrirFaitsInspection()">Inspection commune préalable</button>
-          <button type="button" class="btn btn-outline btn-sm" style="margin-left:4px;" onclick="ouvrirFaitsContraintes()">Réseaux / contraintes du site</button>
+          <button type="button" class="btn btn-outline btn-sm" style="margin-left:4px;" onclick="ouvrirFaitsContraintesDepuisDocuments()">Réseaux / contraintes du site</button>
           <button type="button" class="btn btn-outline btn-sm" style="margin-left:4px;" onclick="ouvrirMesuresCoordination()">Mesures de coordination (travaux spécifiques)</button>
           <button type="button" class="btn btn-outline btn-sm" style="margin-left:4px;" onclick="ouvrirRisquesParLot()">Risques et mesures par lot (CBT)</button>
           <button type="button" class="btn btn-outline btn-sm" style="margin-left:4px;" onclick="reanalyserCBTDeposes()" title="A relancer apres l'ajout de nouveaux themes de detection (ex. 03/12) : relit chaque CBT deja depose avec la liste actuelle, sans jamais dupliquer ni ecraser ce qui est deja valide.">&#128260; Réanalyser les CBT déposés</button>
@@ -4592,7 +4592,7 @@ function relireChantier() {
     manques.push({ label: nonLusAutres.length + ' autre(s) document(s) diagnostic pas encore relus (pollution des sols ?)', fichier: 'tout relire en un clic', fn: function () { relireTousDocumentsPollution(); } });
   }
   var contr = dernierDoc('CONTRAINTES');
-  if (contr && !faits.reseaux.source && !faits.contraintes.source) manques.push({ label: 'R\u00e9seaux / contraintes du site', fichier: contr.fichierNom || contr.objet, fn: ouvrirFaitsContraintes });
+  if (contr && !faits.reseaux.source && !faits.contraintes.source) manques.push({ label: 'R\u00e9seaux / contraintes du site', fichier: contr.fichierNom || contr.objet, fn: function () { ouvrirFaitsContraintesDepuisDocuments(contr.fichierNom || contr.objet); } });
   var plan = dernierDoc('PLAN');
   if (plan && !faits.coactivites.length) manques.push({ label: 'Planning / co-activit\u00e9s', fichier: plan.fichierNom || plan.objet, fn: function () { relireDocumentPlanningAuto(plan); } });
   // Inspection commune : une fiche de faits par entreprise, donc on verifie
@@ -5545,7 +5545,104 @@ function _suggererObservationReseaux(faits) {
   });
   return morceaux.join(' ');
 }
-function ouvrirFaitsContraintes(fichierNom) {
+// 14/12 (demande d'Alain, sur l'exemple reel de Chalonnes : le Dossier
+// Loi sur l'Eau et l'etude de sol G2 AVP deposes mentionnent en toutes
+// lettres le bassin de retention/infiltration et une nappe phreatique a
+// faible profondeur) : repere 2 des 5 cases de "Description du site" --
+// les 2 seules dont la formulation est assez stable d'un chantier a
+// l'autre pour etre reperees par mots-cles sans trop de faux positifs.
+// Les 3 autres (riverains, nuisances, circulation) restent a cocher a la
+// main, faute de document-type assez fiable pour elles dans les dossiers
+// examines. Jamais ecrit dans l'affaire ici -- seulement une proposition
+// a verifier, memes principes que repererPresenceAmiante.
+// Une occurrence dans un sommaire/liste des tableaux ("Tableau 8 :
+// Caracteristiques du bassin de retention.......25") matche le mot-cle
+// tout aussi bien qu'une vraie phrase -- un vrai DLE a justement un
+// sommaire ET une section "Description des bassins..." qui le cite une
+// 2e fois en clair. On ecarte ces occurrences via leurs points de suite
+// (jamais 4 points consecutifs dans une vraie phrase) et on cherche la
+// PROCHAINE occurrence au lieu de la 1ere.
+function _estDansSommaireOuListe(fenetre) {
+  return /\.{4,}/.test(fenetre) || /^\s*(tableau|figure)\s*\d/i.test(fenetre.replace(/^[^a-zA-Zàâäéèêëïîôöùûüç]+/, ''));
+}
+function repererContraintesSiteDepuisTexte(texte) {
+  var res = {};
+  // Formulation tres stable d'un Dossier Loi sur l'Eau a l'autre :
+  // "bassin de retention", "bassin d'infiltration", souvent accoles
+  // ("bassin d'infiltration/regulation", "bassin d'infiltration /
+  // retention").
+  var reB = /bassin\s+(?:de\s+r[ée]tention|d['’]infiltration|d['’]infiltration\s*\/\s*r[ée]gulation|d['’]infiltration\s*\/\s*r[ée]tention|de\s+r[ée]gulation)/gi;
+  var mB;
+  while ((mB = reB.exec(texte))) {
+    var dB = Math.max(0, mB.index - 60), fB = Math.min(texte.length, mB.index + mB[0].length + 90);
+    var fenB = texte.slice(dB, fB).replace(/\s+/g, ' ').trim();
+    if (_estDansSommaireOuListe(fenB)) continue;
+    res.bassin_retention = { extrait: fenB };
+    break;
+  }
+  // Nappe phreatique peu profonde : on exige une formulation EXPLICITE de
+  // faible profondeur tout pres du mot "nappe" -- jamais la simple
+  // presence du mot (qui peut tout aussi bien dire l'inverse, ex. "la
+  // nappe n'a pas ete relevee lors des sondages", vu tel quel dans le DLE
+  // de Chalonnes).
+  var reN = /nappe[^.]{0,60}?(affleurant\w*|sub-?affleurant\w*|(?:tr[ée]s\s+)?faible profondeur|peu profonde)/gi;
+  var mN;
+  while ((mN = reN.exec(texte))) {
+    var dN = Math.max(0, mN.index - 40), fN = Math.min(texte.length, mN.index + mN[0].length + 110);
+    var fenN = texte.slice(dN, fN).replace(/\s+/g, ' ').trim();
+    if (_estDansSommaireOuListe(fenN)) continue;
+    res.nappe_phreatique = { extrait: fenN };
+    break;
+  }
+  return res;
+}
+// Relit tous les documents "Contraintes du site" deja deposes sur
+// l'affaire (DLE, etude de sol, notice... -- un chantier peut en avoir
+// plusieurs) et fusionne les 2 signaux reperes, chacun garde avec sa
+// source (meme mecanisme fetch que reanalyserCBTDeposes : fichierPath ou
+// fichierData selon comment le fichier a ete depose).
+async function repererContraintesSiteDepuisDocuments(affaire) {
+  var docs = (affaire.rjc || []).filter(function (e) { return e.docRef === 'CONTRAINTES' && (e.fichierPath || e.fichierData); });
+  var res = {};
+  for (var i = 0; i < docs.length; i++) {
+    var e = docs[i];
+    try {
+      var blob;
+      if (e.fichierPath) {
+        var rFetch = await fetch('/api/rjc-file?path=' + encodeURIComponent(e.fichierPath));
+        if (!rFetch.ok) continue;
+        blob = await rFetch.blob();
+      } else {
+        blob = dataUrlVersBlob(e.fichierData);
+      }
+      var nomFichier = e.fichierNom || e.ref || ('CONTRAINTES-' + (i + 1));
+      var file = new File([blob], nomFichier, { type: e.fichierType || blob.type || '' });
+      var texte = await extraireTexteFichier(file);
+      if (!texte || texte.replace(/\s/g, '').length < 30) continue;
+      var r2 = repererContraintesSiteDepuisTexte(texte);
+      if (r2.bassin_retention && !res.bassin_retention) res.bassin_retention = Object.assign({ source: nomFichier }, r2.bassin_retention);
+      if (r2.nappe_phreatique && !res.nappe_phreatique) res.nappe_phreatique = Object.assign({ source: nomFichier }, r2.nappe_phreatique);
+    } catch (err) { /* document illisible : ignore, reste a cocher a la main */ }
+  }
+  return res;
+}
+// Ouvre la fiche "Reseaux / contraintes du site" en relisant d'abord les
+// documents deja deposes pour proposer bassin/nappe -- seulement si rien
+// n'a encore ete enregistre pour ces 2 cases (jamais pour re-proposer
+// apres qu'Alain ait coche/decoche a la main, meme principe que
+// presenceAff pour l'amiante).
+async function ouvrirFaitsContraintesDepuisDocuments(fichierNom) {
+  var affaire = currentAffaireObj();
+  if (!affaire) { showToast('Ouvrez une affaire avant de saisir ces faits', 'error'); return; }
+  var f = affaireFaits(affaire);
+  var propositionSite = null;
+  if (!f.contraintes.bassin_retention && !f.contraintes.nappe_phreatique) {
+    propositionSite = await repererContraintesSiteDepuisDocuments(affaire);
+    if (!propositionSite.bassin_retention && !propositionSite.nappe_phreatique) propositionSite = null;
+  }
+  ouvrirFaitsContraintes(fichierNom, propositionSite);
+}
+function ouvrirFaitsContraintes(fichierNom, propositionSite) {
   var affaire = currentAffaireObj();
   if (!affaire) { showToast('Ouvrez une affaire avant de saisir ces faits', 'error'); return; }
   var f = affaireFaits(affaire);
@@ -5555,6 +5652,17 @@ function ouvrirFaitsContraintes(fichierNom) {
   if (!obsAffichee) {
     obsAffichee = _suggererObservationReseaux(f);
     obsSuggeree = !!obsAffichee;
+  }
+  var bassinProp = propositionSite && propositionSite.bassin_retention;
+  var nappeProp = propositionSite && propositionSite.nappe_phreatique;
+  var bassinAff = c.bassin_retention || !!bassinProp;
+  var nappeAff = c.nappe_phreatique || !!nappeProp;
+  var noteSite = '';
+  if (bassinProp || nappeProp) {
+    var morceauxNote = [];
+    if (bassinProp) morceauxNote.push('bassin de rétention/infiltration (« ' + icEscAttr(bassinProp.extrait) + ' » — ' + icEscAttr(bassinProp.source) + ')');
+    if (nappeProp) morceauxNote.push('nappe phréatique peu profonde (« ' + icEscAttr(nappeProp.extrait) + ' » — ' + icEscAttr(nappeProp.source) + ')');
+    noteSite = '<p style="margin:10px 0;font-size:12.5px;color:#B45309;background:#fffbe6;border:1px solid #fde68a;border-radius:6px;padding:6px 10px;"><strong>Repéré automatiquement dans les documents déposés (à vérifier) :</strong> ' + morceauxNote.join(' ; ') + '.</p>';
   }
   var html = '<p style="margin-bottom:10px;font-size:13px;color:var(--text-light);">'
     + (fichierNom ? 'Document depose : <strong>' + icEscAttr(fichierNom) + '</strong>. ' : '')
@@ -5570,11 +5678,12 @@ function ouvrirFaitsContraintes(fichierNom) {
     + '<div class="field" style="margin-top:10px;"><label>Arrete de voirie (reference ou nom du document, si obtenu)</label>'
     + '<input type="text" id="faits-ctr-voirie" value="' + icEscAttr(c.arrete_voirie) + '" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:6px;" placeholder="Ex: Arrete n°2026-114 du 12/09/2026"></div>'
     + '<div style="font-weight:700;color:var(--blue-dark);margin:14px 0 6px;">Description du site (cochez ce qui s\'applique -- rien n\'est coche par defaut)</div>'
+    + noteSite
     + '<div class="field" style="margin-bottom:6px;"><label style="display:flex;align-items:center;gap:8px;text-transform:none;font-size:14px;"><input type="checkbox" id="faits-ctr-riverains"' + (c.riverains ? ' checked' : '') + '> Présence de riverains (habitations, commerces ou ERP) à proximité immédiate</label></div>'
     + '<div class="field" style="margin-bottom:6px;"><label style="display:flex;align-items:center;gap:8px;text-transform:none;font-size:14px;"><input type="checkbox" id="faits-ctr-nuisances"' + (c.nuisances ? ' checked' : '') + '> Nuisances attendues pour le voisinage (bruit, poussières, vibrations)</label></div>'
     + '<div class="field" style="margin-bottom:6px;"><label style="display:flex;align-items:center;gap:8px;text-transform:none;font-size:14px;"><input type="checkbox" id="faits-ctr-circulation"' + (c.circulation ? ' checked' : '') + '> Proximité d\'axes de circulation publique (piétons et/ou véhicules)</label></div>'
-    + '<div class="field" style="margin-bottom:6px;"><label style="display:flex;align-items:center;gap:8px;text-transform:none;font-size:14px;"><input type="checkbox" id="faits-ctr-nappe"' + (c.nappe_phreatique ? ' checked' : '') + '> Nappe phréatique affleurante ou peu profonde</label></div>'
-    + '<div class="field" style="margin-bottom:6px;"><label style="display:flex;align-items:center;gap:8px;text-transform:none;font-size:14px;"><input type="checkbox" id="faits-ctr-bassin"' + (c.bassin_retention ? ' checked' : '') + '> Bassin de rétention / d\'infiltration des eaux pluviales sur l\'emprise du chantier</label></div>';
+    + '<div class="field" style="margin-bottom:6px;"><label style="display:flex;align-items:center;gap:8px;text-transform:none;font-size:14px;"><input type="checkbox" id="faits-ctr-nappe"' + (nappeAff ? ' checked' : '') + '> Nappe phréatique affleurante ou peu profonde</label></div>'
+    + '<div class="field" style="margin-bottom:6px;"><label style="display:flex;align-items:center;gap:8px;text-transform:none;font-size:14px;"><input type="checkbox" id="faits-ctr-bassin"' + (bassinAff ? ' checked' : '') + '> Bassin de rétention / d\'infiltration des eaux pluviales sur l\'emprise du chantier</label></div>';
   openDocModal('Réseaux / contraintes du site', html, 'Enregistrer', function () {
     enregistrerFaitsContraintes(affaire, fichierNom);
   });
@@ -8914,7 +9023,7 @@ async function deposerPieceDossier(affaire, file, type, bulk) {
         else if (/amiante|raat/.test(nomDiagNorm)) ouvrirFaitsAmianteDepuisFichier(file, created && created.id);
         else ouvrirFaitsPollutionDepuisFichier(file, created && created.id);
       }
-      else if (type === 'CONTRAINTES') ouvrirFaitsContraintes(file.name);
+      else if (type === 'CONTRAINTES') ouvrirFaitsContraintesDepuisDocuments(file.name);
       else if (type === 'PLAN') ouvrirFaitsPlanningDepuisFichier(file, created);
       else if (type === 'ICR') ouvrirFaitsInspection(file.name);
       else if (type === 'CRMOA') ouvrirFaitsCR(file.name);
