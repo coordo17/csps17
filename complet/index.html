@@ -5985,7 +5985,7 @@ function collapserRepetitionsInternesCBT(texte) {
   } while (t !== avant && garde < 20);
   return t;
 }
-function repererClauseCBT(texte, motsCles) {
+function repererClauseCBT(texte, motsCles, plafondChapitreOverride) {
   var texteMin = texte.toLowerCase();
   for (var i = 0; i < motsCles.length; i++) {
     var mc = motsCles[i].toLowerCase();
@@ -6207,7 +6207,22 @@ function repererClauseCBT(texte, motsCles) {
     // Plafond large : un simple garde-fou anti-derive si aucun titre de
     // section suivant n'est trouve (document sans structure claire) --
     // jamais une limite normale comme l'etait le repli a 320 caracteres.
-    var PLAFOND_CHAPITRE = 2500;
+    // 14/12 (bug trouve par Alain, CBT - Gros Oeuvre.pdf : "il y en a trop,
+    // c'est complique de decouper chaque paragraphe a la main, il y en a
+    // plusieurs dans le programme") : ce plafond generique de 2500 car.
+    // convient aux clauses completes (dechets/base-vie/exploitation/
+    // energie/stockages/cloture, Plans) qui ont vraiment besoin de tout le
+    // paragraphe. Mais extraireFaitsCBTParLot/extraireFaitsInterfacesCBT
+    // l'utilisent AUSSI pour reperer un simple constat court (une ligne ou
+    // deux dans une liste a puces, souvent SANS titre de section proche --
+    // ex. "Coffret electrique de chantier" ici) : sans titre a proximite
+    // pour arreter l'extrait, on filait tout droit jusqu'au plafond de 2500
+    // car., avalant au passage le(s) paragraphe(s) suivant(s) sans aucun
+    // rapport (ici : passe du coffret electrique de chantier au coffrage du
+    // dallage du cantilever, sujet totalement different). Ces deux appels
+    // passent desormais un plafond nettement plus etroit (cf. leurs sites
+    // d'appel) -- les clauses completes historiques ne sont pas touchees.
+    var PLAFOND_CHAPITRE = plafondChapitreOverride || 2500;
     var finGarde = Math.min(texte.length, pos + PLAFOND_CHAPITRE);
     var brut = texte.slice(debut, finGarde);
     var apresMotCle = brut.slice(relPos);
@@ -6355,7 +6370,7 @@ var CBT_THEME_RISQUES = {
 function extraireFaitsCBTParLot(texte) {
   var res = [];
   CBT_THEMES_LOT.forEach(function (t) {
-    var extrait = repererClauseCBT(texte, t.mots);
+    var extrait = repererClauseCBT(texte, t.mots, 500);
     if (extrait) res.push({ theme: t.theme, texte: extrait });
   });
   return res;
@@ -6574,7 +6589,7 @@ var CBT_THEMES_INTERFACE = [
 function extraireFaitsInterfacesCBT(texte) {
   var res = [];
   CBT_THEMES_INTERFACE.forEach(function (t) {
-    var extrait = repererClauseCBT(texte, t.mots);
+    var extrait = repererClauseCBT(texte, t.mots, 500);
     if (extrait) res.push({ theme: t.theme, texte: extrait });
   });
   return res;
