@@ -5931,23 +5931,50 @@ function repererClauseCBT(texte, motsCles) {
     var motReel = texte.slice(pos, pos + mc.length);
     var estTitreLuiMeme = motReel === motReel.toUpperCase() && /[A-ZÀ-Ý]/.test(motReel)
       && /(?:^|\s)(?:[IVXLC]{1,4}|[0-9]{1,2})\s*[\-–.°)]\s*$/.test(texte.slice(Math.max(0, pos - 40), pos));
-    var debut, relPos;
+    var debut, relPos, debutPropre;
     if (estTitreLuiMeme) {
       debut = pos + mc.length;
       relPos = 0;
+      debutPropre = true;
     } else {
-      debut = Math.max(0, pos - 40);
-      // 03/12 (bug trouve par Alain, CBT Electricite de Chalonnes) : la
-      // fenetre fixe de 40 car. est un simple compteur de caracteres, sans
-      // egard aux limites de mot -- elle coupe parfois en plein milieu d'un
-      // mot ("devra" tronque en "a"), produisant un extrait qui commence
-      // par un fragment illisible ("...a faire la demande" au lieu de
-      // "...devra faire la demande"). On avance le debut jusqu'au prochain
-      // espace quand on est tombe au milieu d'un mot, pour toujours
-      // commencer la citation sur un mot entier.
-      if (debut > 0) {
-        var finMotCoupe = texte.indexOf(' ', debut);
-        if (finMotCoupe !== -1 && finMotCoupe < pos) debut = finMotCoupe + 1;
+      // 14/12 (bug trouve par Alain, CBT Plomberie de Chalonnes -- "une
+      // coupure du debut de la phrase, un peu dans tous les paragraphes") :
+      // l'ancienne fenetre fixe de 40 car. avant le mot-cle ne remonte
+      // quasiment jamais jusqu'au VRAI debut de la phrase (le mot-cle est
+      // rarement dans ses 40 premiers caracteres) -- l'extrait commencait
+      // donc presque toujours en plein milieu d'une phrase, meme coupure
+      // qu'un mot tronque mais a l'echelle de la phrase entiere. Meme
+      // principe que le traitement de la FIN (07/12, cf. plus bas) : on
+      // remonte desormais jusqu'au debut de la phrase courante (derniere
+      // fin de phrase ./!/? suivie d'une majuscule, dans une fenetre large)
+      // plutot qu'un nombre de caracteres fixe.
+      var PLAFOND_DEBUT_PHRASE = 600;
+      var zoneAvant = texte.slice(Math.max(0, pos - PLAFOND_DEBUT_PHRASE), pos);
+      var reFinPhrase = /[.!?][\s"»]+(?=[A-ZÀ-ÝÉ«"0-9])/g;
+      var finPhraseRel = -1, mFinPhrase;
+      while ((mFinPhrase = reFinPhrase.exec(zoneAvant))) { finPhraseRel = mFinPhrase.index + mFinPhrase[0].length; }
+      if (finPhraseRel !== -1) {
+        debut = Math.max(0, pos - PLAFOND_DEBUT_PHRASE) + finPhraseRel;
+        debutPropre = true;
+      } else {
+        // Aucune fin de phrase reperee dans la fenetre large (debut de
+        // document, ou phrase anormalement longue) : repli sur l'ancienne
+        // fenetre resserree -- mieux qu'une citation demesuree, mais on le
+        // signale honnetement par l'ellipse (debutPropre reste false).
+        debut = Math.max(0, pos - 40);
+        // 03/12 (bug trouve par Alain, CBT Electricite de Chalonnes) : la
+        // fenetre fixe de 40 car. est un simple compteur de caracteres, sans
+        // egard aux limites de mot -- elle coupe parfois en plein milieu d'un
+        // mot ("devra" tronque en "a"), produisant un extrait qui commence
+        // par un fragment illisible ("...a faire la demande" au lieu de
+        // "...devra faire la demande"). On avance le debut jusqu'au prochain
+        // espace quand on est tombe au milieu d'un mot, pour toujours
+        // commencer la citation sur un mot entier.
+        if (debut > 0) {
+          var finMotCoupe = texte.indexOf(' ', debut);
+          if (finMotCoupe !== -1 && finMotCoupe < pos) debut = finMotCoupe + 1;
+        }
+        debutPropre = (debut === 0);
       }
       relPos = pos - debut;
     }
@@ -5968,7 +5995,7 @@ function repererClauseCBT(texte, motsCles) {
     // un bloc/legende precedent sans rapport. Toujours utile : c'est une
     // question de DEBUT de citation, pas de fin de chapitre.
     var coupureAvantCBT = texte.lastIndexOf('\n\n', pos);
-    if (coupureAvantCBT !== -1 && coupureAvantCBT >= debut) { debut = coupureAvantCBT + 2; relPos = pos - debut; }
+    if (coupureAvantCBT !== -1 && coupureAvantCBT >= debut) { debut = coupureAvantCBT + 2; relPos = pos - debut; debutPropre = true; }
     // Plafond large : un simple garde-fou anti-derive si aucun titre de
     // section suivant n'est trouve (document sans structure claire) --
     // jamais une limite normale comme l'etait le repli a 320 caracteres.
@@ -5988,7 +6015,13 @@ function repererClauseCBT(texte, motsCles) {
     var finAbs = relPos + finRel;
     var extrait = brut.slice(0, finAbs).replace(/\s+/g, ' ').trim();
     extrait = collapserRepetitionsInternesCBT(extrait);
-    if (debut > 0) extrait = '…' + extrait;
+    // 14/12 : l'ellipse de debut ne doit signaler qu'une VRAIE coupure (cf.
+    // debutPropre ci-dessus) -- avant ce correctif, "debut > 0" etait vrai
+    // pour quasiment tous les extraits (une position absolue dans le
+    // document, presque jamais 0), donc l'ellipse de debut s'affichait
+    // presque systematiquement, meme quand l'extrait commence proprement
+    // (juste apres un titre, ou au debut reel d'une phrase/paragraphe).
+    if (debut > 0 && !debutPropre) extrait = '…' + extrait;
     if (finAbs < brut.length) extrait = extrait + '…';
     return extrait;
   }
