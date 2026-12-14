@@ -8117,15 +8117,22 @@ function repererPassagesMultiples(texte, motsCles, maxResultats) {
       // par l'extraction standard (jamais de "\n\n" en dehors de la mise
       // en page), donc aucun changement pour les autres appelants.
       var coupureAvant = texte.lastIndexOf('\n\n', pos);
-      if (coupureAvant !== -1 && coupureAvant >= debut) debut = coupureAvant + 2;
+      // 14/12 (meme bug que repererClauseCBT, signale par Alain : ellipse de
+      // debut affichee meme quand rien n'est coupe) : quand "debut" est
+      // resserre juste apres une VRAIE coupure de paragraphe, rien n'est
+      // coupe avant -- l'ellipse ne doit alors plus s'afficher, meme si
+      // "debut" (position absolue dans le document) reste > 0.
+      var debutPropre = false;
+      if (coupureAvant !== -1 && coupureAvant >= debut) { debut = coupureAvant + 2; debutPropre = true; }
       var coupureApres = texte.indexOf('\n\n', pos);
-      if (coupureApres !== -1 && coupureApres < fin) fin = coupureApres;
+      var finPropre = false;
+      if (coupureApres !== -1 && coupureApres < fin) { fin = coupureApres; finPropre = true; }
       while (debut > 0 && !/\s/.test(texte.charAt(debut))) debut--;
       while (fin < texte.length && !/\s/.test(texte.charAt(fin))) fin++;
       var extrait = texte.slice(debut, fin).replace(/\s+/g, ' ').trim();
       extrait = compresserRepetitionsMotCle(extrait, mc);
-      if (debut > 0) extrait = '…' + extrait;
-      if (fin < texte.length) extrait = extrait + '…';
+      if (debut > 0 && !debutPropre) extrait = '…' + extrait;
+      if (fin < texte.length && !finPropre) extrait = extrait + '…';
       if (!vus[extrait]) { vus[extrait] = true; resultats.push(extrait); nbPourCeMot++; }
       pos = texteMin.indexOf(mcMin, pos + mcMin.length);
     }
