@@ -5718,8 +5718,20 @@ async function ouvrirFaitsContraintesDepuisDocuments(fichierNom) {
   if (!affaire) { showToast('Ouvrez une affaire avant de saisir ces faits', 'error'); return; }
   var f = affaireFaits(affaire);
   var propositionSite = null;
-  if (!f.contraintes.bassin_retention && !f.contraintes.nappe_phreatique) {
-    propositionSite = await repererContraintesSiteDepuisDocuments(affaire);
+  // 14/12 (audit du matin, trouve en verifiant "cochage des cases" sur la
+  // nouvelle fiche bassin/nappe) : la garde ci-dessous etait combinee sur
+  // les 2 cases ENSEMBLE ("si aucune des deux n'est encore validee") --
+  // des qu'Alain validait UNE des deux (ex. bassin_retention), l'AUTRE
+  // (nappe_phreatique) n'etait plus jamais proposee au prochain depot/
+  // relecture, meme si elle restait vide. Chaque case doit avoir sa
+  // propre garde independante (meme principe que amiante/plomb/pollution,
+  // jamais re-propose un champ DEJA valide, mais jamais non plus bloquer
+  // la proposition d'un AUTRE champ encore vide a cause de son voisin).
+  if (!f.contraintes.bassin_retention || !f.contraintes.nappe_phreatique) {
+    var brut = await repererContraintesSiteDepuisDocuments(affaire);
+    propositionSite = {};
+    if (!f.contraintes.bassin_retention && brut.bassin_retention) propositionSite.bassin_retention = brut.bassin_retention;
+    if (!f.contraintes.nappe_phreatique && brut.nappe_phreatique) propositionSite.nappe_phreatique = brut.nappe_phreatique;
     if (!propositionSite.bassin_retention && !propositionSite.nappe_phreatique) propositionSite = null;
   }
   ouvrirFaitsContraintes(fichierNom, propositionSite);
