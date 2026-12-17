@@ -63,7 +63,7 @@
     z-index: 100;
     box-shadow: 0 2px 8px rgba(0,0,0,0.2);
   }
-  .logo { display: flex; align-items: center; gap: 12px; }
+  .logo { display: flex; align-items: center; gap: 12px; flex-shrink: 0; }
   .logo-badge {
     background: var(--blue-mid);
     border-radius: 6px;
@@ -499,10 +499,15 @@
        (le nom dans le logo + le texte de la pastille passent a la trappe,
        seul le point de couleur compte sur petit ecran). */
     .logo-name { display: none; }
-    .header-actions { gap: 5px; }
+    .header-actions { gap: 5px; flex-wrap: wrap; justify-content: flex-end; }
     .header-actions .btn-sm { padding: 4px 7px; font-size: 12px; }
     #sync-txt { display: none; }
     #sync-indic { padding: 4px 6px; }
+    /* 17/12 : les boutons moins essentiels passent a la trappe sur mobile
+       (voir hdr-plus dans le HTML) -- le bandeau peut revenir a la ligne
+       (header en hauteur libre) sans jamais recouvrir le bouton ☰. */
+    .hdr-plus { display: none !important; }
+    header { height: auto; min-height: 58px; flex-wrap: wrap; row-gap: 6px; padding: 8px 16px; }
   }
   .pouvoir-alert-mobile { display: none; }
   .btn-menu {
@@ -685,19 +690,25 @@
     <button class="btn btn-outline btn-sm" onclick="showPage('dashboard')" style="background:#e8eef7;color:#1F4E79;border-color:#1F4E79;">&#128202; Tableau de bord</button>
     <button class="btn btn-outline btn-sm" onclick="showPage('terrain');setTimeout(function(){ populateTerrainSelect(); terrainRafraichir(); },100);" style="background:#e8f5e9;color:#2e7d52;border-color:#2e7d52;">&#128241; Terrain</button>
     <button class="btn btn-sm" id="btn-sync-drive" style="background:#16a34a;color:#fff;border:none;" onclick="synchroniserDrive()" title="Echanger les affaires et fichiers avec l'autre appareil par le Drive CSPS17">&#8644; Synchroniser</button><span id="sync-drive-etat" style="font-size:12px;color:#fff;"></span>
-    <button class="btn btn-outline btn-sm" onclick="synchroniserDossierLocal()" title="Importer/sauvegarder directement dans un dossier Windows ou Android (Client/Affaire) -- fonctionne sans reseau, en plus de la synchro Drive">&#128193; Dossier local</button><span id="dossier-local-etat" style="font-size:11px;color:var(--text-light);"></span>
-    <button class="btn btn-outline btn-sm" onclick="exporterDonneesLocal()" title="Enregistre un fichier .json avec toutes les affaires (pieces jointes incluses) dans Telechargements -- a recuperer sur l'autre appareil par USB/Bluetooth">&#8595; Exporter (fichier)</button>
-    <button class="btn btn-outline btn-sm" onclick="importerDonneesLocal()" title="Relit un fichier .json exporte depuis l'autre appareil et integre directement les IC/CR dans la bonne affaire (meme fusion que Synchroniser, sans passer par le Drive)">&#8593; Importer (fichier)</button>
     <button class="btn btn-outline btn-sm" onclick="mettreAJourAppli()" title="Charger la derniere version de l'application">&#8635; Mettre à jour</button>
     <button class="btn btn-outline btn-sm" onclick="ouvrirSauvegardes()" title="Exporter / importer une sauvegarde de toutes vos affaires">&#128190; Sauvegardes</button>
-    <button class="btn btn-outline btn-sm" onclick="ouvrirClassementAffaire()" title="Choisir une affaire et un dossier de votre ordinateur : les documents sont analyses et incorpores dans cette affaire">&#128194; Classement par affaire</button>
-    <button class="btn btn-outline btn-sm" onclick="ouvrirSauvegardeD()" title="Copier les pieces de toutes les affaires dans un dossier de sauvegarde (D:), triees par sous-dossier (IC, PPSPS, DIAG, etc.), sans jamais recopier ce qui y est deja">&#128190; Sauvegarde D:\</button>
     <span id="sync-indic" onclick="resyncMaintenant()" title="Cliquer pour synchroniser avec l'autre appareil (Google Drive)" style="display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:600;padding:4px 9px;border-radius:12px;cursor:pointer;background:#eee;color:#666;"><span id="sync-dot" style="width:9px;height:9px;border-radius:50%;background:#999;"></span><span id="sync-txt">—</span></span>
+    <!-- 17/12 : boutons moins utilises au quotidien (et sur mobile notamment)
+         regroupes dans hdr-plus -- masques en portrait (media query dediee)
+         pour laisser la place au bouton menu ☰, qui etait ecrase/recouvert
+         par le trop grand nombre de boutons sur cette ligne (cause reelle du
+         bug du menu mobile, confirmee par Alain). Toujours visibles sur
+         ordinateur. -->
+    <button class="btn btn-outline btn-sm hdr-plus" onclick="synchroniserDossierLocal()" title="Importer/sauvegarder directement dans un dossier Windows ou Android (Client/Affaire) -- fonctionne sans reseau, en plus de la synchro Drive">&#128193; Dossier local</button><span id="dossier-local-etat" class="hdr-plus" style="font-size:11px;color:var(--text-light);"></span>
+    <button class="btn btn-outline btn-sm hdr-plus" onclick="exporterDonneesLocal()" title="Enregistre un fichier .json avec toutes les affaires (pieces jointes incluses) dans Telechargements -- a recuperer sur l'autre appareil par USB/Bluetooth">&#8595; Exporter (fichier)</button>
+    <button class="btn btn-outline btn-sm hdr-plus" onclick="importerDonneesLocal()" title="Relit un fichier .json exporte depuis l'autre appareil et integre directement les IC/CR dans la bonne affaire (meme fusion que Synchroniser, sans passer par le Drive)">&#8593; Importer (fichier)</button>
+    <button class="btn btn-outline btn-sm hdr-plus" onclick="ouvrirClassementAffaire()" title="Choisir une affaire et un dossier de votre ordinateur : les documents sont analyses et incorpores dans cette affaire">&#128194; Classement par affaire</button>
+    <button class="btn btn-outline btn-sm hdr-plus" onclick="ouvrirSauvegardeD()" title="Copier les pieces de toutes les affaires dans un dossier de sauvegarde (D:), triees par sous-dossier (IC, PPSPS, DIAG, etc.), sans jamais recopier ce qui y est deja">&#128190; Sauvegarde D:\</button>
     <!-- 19/11 (demande d'Alain : impossible de savoir quel compte Google etait
          vraiment utilise par la synchro, sur quel appareil) : affiche en clair
          le compte connecte, mis a jour par sync-drive.js apres chaque synchro
          reussie, et restaure depuis le dernier connu au chargement de la page. -->
-    <span id="sync-compte" title="Compte Google utilisé pour la synchronisation Drive" style="font-size:11px;color:#888;"></span>
+    <span id="sync-compte" class="hdr-plus" title="Compte Google utilisé pour la synchronisation Drive" style="font-size:11px;color:#888;"></span>
   </div>
 </header>
 
@@ -1515,6 +1526,10 @@ function toggleSidebar() {
     sb.classList.remove('open');
     sb.classList.toggle('collapsed');
     if (app) app.classList.remove('sidebar-open');
+  }
+  // 17/12 (diagnostic temporaire) : confirme que le clic est bien recu.
+  if (typeof showToast === 'function') {
+    showToast('Menu recu : largeur=' + w + 'px', 'success');
   }
 }
 function closeSidebar() {
