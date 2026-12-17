@@ -508,6 +508,15 @@
        (header en hauteur libre) sans jamais recouvrir le bouton ☰. */
     .hdr-plus { display: none !important; }
     header { height: auto; min-height: 58px; flex-wrap: wrap; row-gap: 6px; padding: 8px 16px; }
+    /* 17/12 : dans l'Historique d'un document, le nom de fichier se
+       retrouvait ecrase a quasi 0px de large par la case a cocher + la
+       date + les icones (oeil/enveloppe/dossier/Relire/corbeille) qui ne
+       passent jamais a la ligne -- le navigateur coupait alors une lettre
+       par ligne (signale par Alain). Sur mobile seulement : la ligne peut
+       revenir a la ligne, et le nom de fichier prend toute la largeur
+       disponible sur sa propre ligne plutot que de se faire ecraser. */
+    .hist-row { flex-wrap: wrap; }
+    .hist-filename { flex-basis: 100%; }
   }
   .pouvoir-alert-mobile { display: none; }
   .btn-menu {
@@ -10441,12 +10450,12 @@ function showHistoriqueDoc(ref) {
       }
       var estPiece = !!CIBLES_RECLASSEMENT.find(function(p){ return p.ref === ref; });
       var coche = _selectionHistorique[e.id] ? ' checked' : '';
-      return '<div style="display:flex;align-items:baseline;gap:8px;padding:6px 0;border-bottom:1px solid var(--border);font-size:13px;">'
+      return '<div class="hist-row" style="display:flex;align-items:baseline;gap:8px;padding:6px 0;border-bottom:1px solid var(--border);font-size:13px;">'
         + '<input type="checkbox"' + coche + ' onchange="toggleSelectionHistorique(\'' + e.id + '\', this.checked)" style="margin:0;user-select:none;">'
         + '<span style="color:var(--text-light);white-space:nowrap;">' + formatDateFR(e.date)
         + ' <a href="#" onclick="modifierDateRJC(\'' + e.id + '\'); showHistoriqueDoc(\'' + ref + '\'); return false;" style="font-size:10px;color:var(--blue-mid);user-select:none;">modifier</a></span>'
         + (ref === 'PLAN' ? ('<span style="color:' + (e.exclurePlanning ? '#b91c1c' : 'var(--text-light)') + ';font-size:11px;white-space:nowrap;">' + (e.dateDocPlanning ? 'doc. du ' + formatDateFR(e.dateDocPlanning) : 'date doc. inconnue') + (e.exclurePlanning ? ' — exclu' : '') + '</span>') : '')
-        + '<span style="flex:1;min-width:0;overflow-wrap:anywhere;">' + lien + '</span>'
+        + '<span class="hist-filename" style="flex:1;min-width:0;overflow-wrap:anywhere;">' + lien + '</span>'
         + ((e.fichierPath || e.fichierData) ? '<a href="#" onclick="apercuFichierRJC(\'' + e.id + '\'); return false;" title="Apercu de ce fichier (sans telecharger)" style="font-size:13px;text-decoration:none;user-select:none;">&#128065;</a>' : '')
         + ((e.fichierPath || e.fichierData) ? '<a href="#" onclick="envoyerDocMoi(\'' + e.id + '\'); return false;" title="M\'envoyer ce fichier par email (pour transfert)" style="font-size:13px;text-decoration:none;user-select:none;">&#9993;</a>' : '')
         + (estPiece ? '<a href="#" onclick="reclasserPieceHistorique(\'' + e.id + '\', \'' + ref + '\'); return false;" title="Deplacer vers une autre categorie de piece" style="font-size:13px;text-decoration:none;user-select:none;">&#128194;</a>' : '')
