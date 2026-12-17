@@ -222,7 +222,14 @@
     if (!dataUrl) return xml;
     var cible = 'Signature :</w:t></w:r>', pos = xml.indexOf(cible); if (pos === -1) return xml;
     if (!ajouterImage(ctx, dataUrl, 290, 'sig290')) return xml;
-    return xml.slice(0, pos + cible.length) + imageXml(290, 'sig290', 1800000, 500000) + xml.slice(pos + cible.length);
+    // 17/12 (bug trouve par Alain, tampon+signature deformes sur le CR de
+    // Visite) : ce module genere le CR de Visite via sa propre fonction
+    // signature(), separee de injecterSignatures() dans index.html -- la
+    // correction de gabarit du 09/11 (tampon carre 2377000x2023000 vs
+    // paraphe large 1800000x500000) n'existait ici. Meme detection qu'index.html.
+    var estTampon = (typeof TAMPON_CSPS_DATAURL !== 'undefined' && dataUrl === TAMPON_CSPS_DATAURL);
+    var dims = estTampon ? [2377000, 2023000] : [1800000, 500000];
+    return xml.slice(0, pos + cible.length) + imageXml(290, 'sig290', dims[0], dims[1]) + xml.slice(pos + cible.length);
   }
 
   // chantier = {nom, adresse, nature, moa, cat, refPgc}
