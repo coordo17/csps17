@@ -14515,7 +14515,11 @@ function genererPGCNatif(ref){
     var now = new Date();
     var pad = function(n){ return (n<10?'0':'')+n; };
     var stamp = now.getFullYear()+pad(now.getMonth()+1)+pad(now.getDate())+'-'+pad(now.getHours())+pad(now.getMinutes());
-    a.download = 'CSPS17_'+ref+'_'+(data.num||'doc')+'_'+stamp+'.docx';
+    // 17/12 (demande d'Alain) : le prefixe "CSPS17/" dans le nom propose au
+    // navigateur cree automatiquement un sous-dossier CSPS17 dans
+    // Telechargements (marche sur Chrome PC et Android, sans API speciale)
+    // -- plus besoin de chercher le fichier au milieu de tous les autres.
+    a.download = 'CSPS17/CSPS17_'+ref+'_'+(data.num||'doc')+'_'+stamp+'.docx';
     document.body.appendChild(a); a.click();
     setTimeout(function(){ document.body.removeChild(a); URL.revokeObjectURL(blobUrl); }, 1000);
 
@@ -14699,7 +14703,7 @@ function genererHarmonisationNative(){
     var now = new Date();
     var pad = function(n){ return (n<10?'0':'')+n; };
     var stamp = now.getFullYear()+pad(now.getMonth()+1)+pad(now.getDate())+'-'+pad(now.getHours())+pad(now.getMinutes());
-    a.download = 'CSPS17_HARMOP_'+(data.num||'doc')+'_'+stamp+'.docx';
+    a.download = 'CSPS17/CSPS17_HARMOP_'+(data.num||'doc')+'_'+stamp+'.docx';
     document.body.appendChild(a); a.click();
     setTimeout(function(){ document.body.removeChild(a); URL.revokeObjectURL(blobUrl); }, 1000);
 
@@ -15231,7 +15235,7 @@ function genererDevisDocument() {
   var now = new Date();
   var pad = function(n){ return (n<10?'0':'')+n; };
   var stamp = now.getFullYear()+pad(now.getMonth()+1)+pad(now.getDate())+'-'+pad(now.getHours())+pad(now.getMinutes());
-  a.download = 'CSPS17_DEVIS_'+(data.num||'doc')+'_'+stamp+'.docx';
+  a.download = 'CSPS17/CSPS17_DEVIS_'+(data.num||'doc')+'_'+stamp+'.docx';
   document.body.appendChild(a); a.click();
   setTimeout(function(){ document.body.removeChild(a); URL.revokeObjectURL(blobUrl); }, 1000);
 
@@ -15637,7 +15641,7 @@ function genererConventionDocument() {
   var now = new Date();
   var pad = function(n){ return (n<10?'0':'')+n; };
   var stamp = now.getFullYear()+pad(now.getMonth()+1)+pad(now.getDate())+'-'+pad(now.getHours())+pad(now.getMinutes());
-  a.download = 'CSPS17_CONVENTION_'+(data.num||'doc')+'_'+stamp+'.docx';
+  a.download = 'CSPS17/CSPS17_CONVENTION_'+(data.num||'doc')+'_'+stamp+'.docx';
   document.body.appendChild(a); a.click();
   setTimeout(function(){ document.body.removeChild(a); URL.revokeObjectURL(blobUrl); }, 1000);
 
@@ -16325,7 +16329,7 @@ async function generateDoc(ref, previewMode) {
         .replace(/[\\/:*?"<>|]/g, '').replace(/\s+/g, ' ').trim().slice(0, 60);
       if (entPropre) idDoc = 'CSPS-' + entPropre;
     }
-    a.download = 'CSPS17_' + ref + '_' + idDoc + '_' + stamp + '.docx';
+    a.download = 'CSPS17/CSPS17_' + ref + '_' + idDoc + '_' + stamp + '.docx';
     // Auto-log RJC : chaque document genere s'ajoute tout seul au registre-journal
     // (au fur et a mesure du deroulement de l'operation — Art. R.4532-38), sauf le RJC lui-meme.
     if (ref !== 'RJC') {
