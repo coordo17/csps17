@@ -19671,16 +19671,21 @@ function visAjouterObs() {
   div.querySelector('input[type=file]').addEventListener('change', function() {
     var preview = document.getElementById(id + '-preview');
     preview.innerHTML = '';
+    // 18/12 (bug trouve par Alain a Pont-l'Abbe) : les photos de l'appareil
+    // etaient stockees brutes (plusieurs Mo chacune) dans terrainAffaire._photos,
+    // puis persistees telles quelles dans localStorage (csps17_affaires), ce
+    // qui finissait par depasser le quota du navigateur ("exceeded the
+    // quota") des la generation du CR de Visite. On reutilise compresserImage
+    // (deja utilisee pour l'analyse IA des photos) pour stocker une version
+    // redimensionnee/compressee des l'ajout, pas seulement a l'analyse.
     Array.from(this.files).forEach(function(file) {
-      var reader = new FileReader();
-      reader.onload = function(ev) {
+      compresserImage(file, 1280, 0.72).then(function(dataUrl) {
         var img = document.createElement('img');
-        img.src = ev.target.result;
-        img.dataset.b64 = ev.target.result;
+        img.src = dataUrl;
+        img.dataset.b64 = dataUrl;
         img.style.cssText = 'width:80px;height:80px;object-fit:cover;border-radius:4px;border:1px solid var(--border);cursor:pointer;';
         preview.appendChild(img);
-      };
-      reader.readAsDataURL(file);
+      }).catch(function(){});
     });
     setTimeout(function () {
       var _d = document.getElementById(id + '-desc');
@@ -19997,16 +20002,16 @@ function dgiPhotosChange(input) {
   var preview = document.getElementById('dgi-photos-preview');
   if (!preview) return;
   preview.innerHTML = '';
+  // 18/12 : meme correctif que visDecrirePhoto/vis-obs (photos.push) -
+  // compression avant stockage pour eviter le depassement de quota localStorage.
   Array.from(input.files || []).forEach(function(file) {
-    var reader = new FileReader();
-    reader.onload = function(ev) {
+    compresserImage(file, 1280, 0.72).then(function(dataUrl) {
       var img = document.createElement('img');
-      img.src = ev.target.result;
-      img.dataset.b64 = ev.target.result;
+      img.src = dataUrl;
+      img.dataset.b64 = dataUrl;
       img.style.cssText = 'width:80px;height:80px;object-fit:cover;border-radius:4px;border:1px solid var(--border);';
       preview.appendChild(img);
-    };
-    reader.readAsDataURL(file);
+    }).catch(function(){});
   });
 }
 
