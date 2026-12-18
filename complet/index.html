@@ -19704,7 +19704,10 @@ async function visDecrirePhoto(id, btn) {
   var old = btn ? btn.textContent : ''; if (btn) { btn.textContent = '⏳ Analyse...'; btn.disabled = true; }
   try {
     var dataUrl = await compresserImage(input.files[0], 1280, 0.72);
-    var prompt = "REPONDS IMPERATIVEMENT EN FRANCAIS, jamais dans une autre langue. Tu es un coordonnateur SPS en visite de chantier. Decris cette photo comme une OBSERVATION pour le CR de visite : nature du constat/probleme, risque concerne, localisation si visible. 2 a 4 phrases, factuel, vocabulaire SPS, sans politesse. Si la photo ne montre pas un chantier, dis-le en une phrase.";
+    // 18/12 (retour Alain : "ça sent l'IA") : consigne resserree pour une
+    // note de terrain brute (phrases courtes, pas de tournures redactionnelles
+    // type "on constate que"/"il convient de", pas de transition/conclusion).
+    var prompt = "REPONDS IMPERATIVEMENT EN FRANCAIS, jamais dans une autre langue. Tu es un coordonnateur SPS, tu notes une observation de visite de chantier comme sur un carnet de terrain, pas comme un rapport redige. Decris ce que montre la photo en phrases courtes et brutes : le constat, le risque, la localisation si visible. Style telegraphique, sans tournures du type 'on constate que', 'il convient de', 'il est observe', sans politesse, sans transition ni phrase de conclusion. 2 a 4 courtes phrases maximum. Si la photo ne montre pas un chantier, dis-le en une phrase.";
     var r = await fetch('/api/claude', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ model: 'qwen/qwen3.8-27b', reasoning_effort: 'none', max_tokens: 600, messages: [{ role: 'user', content: [{ type: 'image_url', image_url: { url: dataUrl } }, { type: 'text', text: prompt }] }] })
