@@ -19618,7 +19618,15 @@ function visAjouterObs() {
   h += '<select id="' + id + '-ent-sel" class="vis-ent-sel" data-target="' + id + '-ent" style="width:100%;padding:10px;border:1px solid var(--border);border-radius:6px;font-family:inherit;font-size:14px;">' + entOptions + '</select>';
   h += '<input type="text" id="' + id + '-ent" placeholder="Ou saisir manuellement" style="width:100%;padding:10px;border:1px solid var(--border);border-radius:6px;font-family:inherit;font-size:14px;margin-top:6px;"></div>';
   h += '<div class="field"><label>Photos</label>';
-  h += '<input type="file" id="' + id + '-photos" accept="image/*" multiple capture="environment" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:6px;font-size:13px;">';
+  // 29/12 (demande Alain) : on retire capture="environment", qui forçait l'appareil
+  // photo A L'INTERIEUR de la page (photo jamais enregistree dans la galerie du
+  // telephone/tablette, seulement en memoire -- perdue si l'appli plante ou si le
+  // quota localStorage est depasse, cf. bug du 18/12 a Auray). Sans cet attribut,
+  // le bouton ouvre le selecteur standard d'Android/iOS (Camera + photos recentes
+  // de la galerie) : en passant par "Camera" depuis ce selecteur, c'est l'appareil
+  // photo natif qui se lance, donc la photo est enregistree dans la galerie comme
+  // n'importe quelle autre photo, puis proposee ici pour l'observation/l'analyse IA.
+  h += '<input type="file" id="' + id + '-photos" accept="image/*" multiple style="width:100%;padding:8px;border:1px solid var(--border);border-radius:6px;font-size:13px;">';
   h += '<div id="' + id + '-preview" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;"></div>';
   h += '<button type="button" class="btn btn-outline btn-sm" style="margin-top:8px;width:100%;" onclick="visDecrirePhoto(\'' + id + '\', this)">&#129302; D&eacute;crire d\'apr&egrave;s la photo</button>';
   h += '</div>';
@@ -19925,7 +19933,10 @@ function genFormulaireDGI() {
   html2 += fieldRow('Mesure complémentaire 2', 'dgi-mes2', 'text', 'Si nécessaire', '');
   html2 += fieldRow('Conditions de reprise', 'dgi-reprise', 'textarea', 'Ex: garde-corps posé et vérifié par le CSPS', '');
   html2 += '<div class="field" style="margin-bottom:10px;"><label>Photos (argumenter l\'arret)</label>';
-  html2 += '<input type="file" id="dgi-photos" accept="image/*" multiple capture="environment" onchange="dgiPhotosChange(this)" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:6px;font-size:13px;">';
+  // 29/12 : meme correction que pour les photos d'observation (voir commentaire
+  // plus haut) -- capture="environment" retire pour que la photo passe par
+  // l'appareil photo natif et soit enregistree dans la galerie du telephone.
+  html2 += '<input type="file" id="dgi-photos" accept="image/*" multiple onchange="dgiPhotosChange(this)" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:6px;font-size:13px;">';
   html2 += '<div id="dgi-photos-preview" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;"></div>';
   html2 += '</div>';
   html2 += sectionEnd();
