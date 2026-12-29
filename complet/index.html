@@ -1793,18 +1793,62 @@ function ouvrirAnnuaireEntreprises() {
 function _normRechercheAnnuaire(s) {
   return String(s || '').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 }
+// 29/12 (demande d'Alain : "ça mélange tout" -- l'annuaire affichait les 31
+// fiches entierement depliees en meme temps). Desormais : une ligne = un nom
+// cliquable, les champs ne s'affichent qu'au clic (depliage), et la liste
+// est paginee par paquets de 10 (recherche et pagination combinees : la
+// recherche filtre d'abord, la pagination s'applique ensuite sur le
+// resultat filtre).
+var ANNUAIRE_PAR_PAGE = 10;
+var _annuairePage = 0;
 function _annuaireFiltrerModal() {
+  _annuairePage = 0;
+  _annuaireAppliquerVisibilite();
+}
+function _annuaireAppliquerVisibilite() {
   var champ = document.getElementById('annuaire-recherche');
   var q = _normRechercheAnnuaire(champ ? champ.value : '');
-  var nVisibles = 0;
-  document.querySelectorAll('#modal-body [data-ann-id]').forEach(function (bloc) {
+  var lignes = Array.prototype.slice.call(document.querySelectorAll('#annuaire-liste > [data-ann-id]'));
+  var visibles = lignes.filter(function (bloc) {
     var texte = bloc.getAttribute('data-recherche') || '';
-    var visible = !q || texte.indexOf(q) >= 0;
-    bloc.style.display = visible ? '' : 'none';
-    if (visible) nVisibles++;
+    return !q || texte.indexOf(q) >= 0;
   });
+  var nbPages = Math.max(1, Math.ceil(visibles.length / ANNUAIRE_PAR_PAGE));
+  if (_annuairePage >= nbPages) _annuairePage = nbPages - 1;
+  if (_annuairePage < 0) _annuairePage = 0;
+  var debut = _annuairePage * ANNUAIRE_PAR_PAGE, fin = debut + ANNUAIRE_PAR_PAGE;
+  lignes.forEach(function (bloc) { bloc.style.display = 'none'; });
+  visibles.slice(debut, fin).forEach(function (bloc) { bloc.style.display = ''; });
   var compteur = document.getElementById('annuaire-compteur');
-  if (compteur) compteur.textContent = q ? (nVisibles + ' resultat(s)') : '';
+  if (compteur) compteur.textContent = q ? (visibles.length + ' resultat(s)') : '';
+  _annuaireRenderPagination(visibles.length, nbPages);
+}
+function _annuaireRenderPagination(total, nbPages) {
+  var zone = document.getElementById('annuaire-pagination');
+  if (!zone) return;
+  if (total <= ANNUAIRE_PAR_PAGE) { zone.innerHTML = ''; return; }
+  zone.innerHTML = '<button type="button" class="btn btn-outline btn-sm"' + (_annuairePage === 0 ? ' disabled' : '') + ' onclick="_annuaireChangerPage(-1)">&larr; Pr\u00e9c\u00e9dent</button>'
+    + '<span style="font-size:13px;">Page ' + (_annuairePage + 1) + ' / ' + nbPages + ' (' + total + ' entreprise(s))</span>'
+    + '<button type="button" class="btn btn-outline btn-sm"' + (_annuairePage >= nbPages - 1 ? ' disabled' : '') + ' onclick="_annuaireChangerPage(1)">Suivant &rarr;</button>';
+}
+function _annuaireChangerPage(delta) {
+  _annuairePage += delta;
+  _annuaireAppliquerVisibilite();
+}
+// Deplie/replie les champs d'une fiche au clic sur son nom.
+function _annuaireToggleFiche(id) {
+  var detail = document.getElementById('annuaire-detail-' + id);
+  var fleche = document.getElementById('annuaire-fleche-' + id);
+  if (!detail) return;
+  var estOuvert = detail.style.display !== 'none';
+  detail.style.display = estOuvert ? 'none' : '';
+  if (fleche) fleche.innerHTML = estOuvert ? '&#9656;' : '&#9662;';
+}
+// Reporte en direct le nom tape dans le champ sur l'intitule de la ligne
+// (sinon le nom affiche resterait celui d'avant edition jusqu'a la fermeture).
+function _annuaireSyncNomAffiche(input, id) {
+  var span = document.getElementById('annuaire-nomaffiche-' + id);
+  if (span) span.textContent = input.value || '(sans nom)';
 }
 function _rendreModalAnnuaire() {
   var liste = annuaireEntreprises.slice().sort(function (a, b) { return (a.nom || '').localeCompare(b.nom || ''); });
@@ -1814,13 +1858,19 @@ function _rendreModalAnnuaire() {
     + '<input type="text" id="annuaire-recherche" placeholder="Rechercher : nom, g\u00e9rant / chef de chantier / autre, t\u00e9l\u00e9phone, SIRET..." oninput="_annuaireFiltrerModal()" style="flex:1;min-width:220px;padding:8px;border:1px solid var(--border);border-radius:6px;font-family:inherit;font-size:13px;">'
     + '<span id="annuaire-compteur" style="font-size:12px;color:var(--text-light);"></span>'
     + '</div>'
-    + '<div style="max-height:45vh;overflow-y:auto;">';
+    + '<div style="max-height:50vh;overflow-y:auto;" id="annuaire-liste">';
   if (!liste.length) html += '<p style="color:var(--text-light);font-size:13px;">Annuaire vide pour l\'instant. Cliquez \u00abMise \u00e0 jour des entreprises\u00bb pour le remplir depuis tous les chantiers deja saisis, ou alimentez-le au fil de l\'eau (bouton \u00abEnregistrer dans l\'annuaire\u00bb sur une fiche entreprise, ou d\u00e9p\u00f4t de d\u00e9clarations de sous-traitance).</p>';
   liste.forEach(function (e) {
     var contacts = (e.contacts && e.contacts.length) ? e.contacts : (e.contact ? [e.contact] : []);
     var recherche = _normRechercheAnnuaire([e.nom, e.siret, e.tel, e.telFixe, e.mail, contacts.join(' ')].join(' '));
-    html += '<div style="border:1px solid var(--border);border-radius:8px;padding:10px;margin-bottom:8px;" data-ann-id="' + icEscAttr(e.id) + '" data-recherche="' + icEscAttr(recherche) + '">'
-      + '<div class="form-row"><div class="field"><label>Raison sociale</label><input type="text" class="ann-ed-nom" value="' + icEscAttr(e.nom) + '"></div>'
+    var ouvertParDefaut = !e.nom; // une fiche sans nom (nouvelle) s'ouvre directement
+    html += '<div data-ann-id="' + icEscAttr(e.id) + '" data-recherche="' + icEscAttr(recherche) + '" style="margin-bottom:6px;">'
+      + '<div onclick="_annuaireToggleFiche(\'' + e.id + '\')" style="display:flex;justify-content:space-between;align-items:center;padding:9px 12px;border:1px solid var(--border);border-radius:8px;cursor:pointer;background:#fff;">'
+      + '<span id="annuaire-nomaffiche-' + e.id + '" style="font-weight:600;">' + icEscAttr(e.nom || '(sans nom)') + '</span>'
+      + '<span id="annuaire-fleche-' + e.id + '" style="color:var(--text-light);">' + (ouvertParDefaut ? '&#9662;' : '&#9656;') + '</span>'
+      + '</div>'
+      + '<div id="annuaire-detail-' + e.id + '" style="display:' + (ouvertParDefaut ? '' : 'none') + ';border:1px solid var(--border);border-top:none;border-radius:0 0 8px 8px;padding:10px;">'
+      + '<div class="form-row"><div class="field"><label>Raison sociale</label><input type="text" class="ann-ed-nom" value="' + icEscAttr(e.nom) + '" oninput="_annuaireSyncNomAffiche(this, \'' + e.id + '\')"></div>'
       + '<div class="field"><label>SIRET</label><input type="text" class="ann-ed-siret" value="' + icEscAttr(e.siret) + '"></div></div>'
       + '<div class="form-row"><div class="field"><label>Adresse</label><input type="text" class="ann-ed-adresse" value="' + icEscAttr(e.adresse) + '"></div></div>'
       + '<div class="form-row"><div class="field"><label>Tel</label><input type="tel" class="ann-ed-tel" value="' + icEscAttr(e.tel) + '"></div>'
@@ -1828,10 +1878,15 @@ function _rendreModalAnnuaire() {
       + '<div class="form-row"><div class="field"><label>Signataire habituel (g\u00e9rant / chef de chantier / autre)</label><input type="text" class="ann-ed-contact" value="' + icEscAttr(e.contact) + '"></div>'
       + '<div class="field" style="flex:0 0 auto;align-self:flex-end;"><button type="button" class="btn btn-outline btn-sm" style="color:#b91c1c;border-color:#fca5a5;" onclick="_annuaireSupprimerFiche(\'' + e.id + '\')">&#128465; Supprimer</button></div></div>'
       + (contacts.length > 1 ? '<p style="font-size:11px;color:var(--text-light);margin:2px 0 0;">Autres interlocuteurs connus pour cette entreprise (chantiers precedents) : ' + icEscAttr(contacts.join(', ')) + '</p>' : '')
+      + '</div>'
       + '</div>';
   });
-  html += '</div><button type="button" class="btn btn-outline btn-sm" style="margin-top:6px;" onclick="_annuaireAjouterFicheVierge()">+ Nouvelle fiche</button>';
+  html += '</div>'
+    + '<div id="annuaire-pagination" style="display:flex;justify-content:center;align-items:center;gap:10px;margin-top:8px;"></div>'
+    + '<button type="button" class="btn btn-outline btn-sm" style="margin-top:6px;" onclick="_annuaireAjouterFicheVierge()">+ Nouvelle fiche</button>';
   openDocModal('Annuaire des entreprises (' + liste.length + ')', html, 'Enregistrer l\'annuaire', _annuaireAppliquerModal);
+  _annuairePage = 0;
+  _annuaireAppliquerVisibilite();
 }
 function _annuaireAjouterFicheVierge() {
   _annuaireAppliquerModal(true);
