@@ -1008,9 +1008,12 @@
         </div>
 
         <div class="form-card">
-          <div class="form-card-header">&#127959; Entreprises intervenantes</div>
           <div class="form-card-body">
-            <div class="entreprise-list" id="entreprise-list"></div>
+            <!-- 29/12 (demande d'Alain : "je desire avoir ce paragraphe juste
+                 dessus entreprises intervenantes") -- barre d'actions + textes
+                 d'aide deplaces au-dessus de l'entete "Entreprises
+                 intervenantes" (etaient avant en bas de la carte, apres la
+                 liste des entreprises). -->
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
               <button class="btn btn-outline btn-sm" onclick="addEntreprise('principale')">+ Entreprise principale</button>
               <button class="btn btn-outline btn-sm" onclick="addEntreprise('sous-traitant')">+ Sous-traitant</button>
@@ -1027,6 +1030,13 @@
             <p style="font-size:11px;color:var(--text-light);margin-top:6px;">Lit le tableau d'un planning PDF (type export MS Project), ou directement un export <strong>.mpp</strong> (MS Project — lu nativement par CSPS17, les vraies dates du planning), et propose une Date d'intervention + Duree par entreprise, par rapprochement de mots-cles avec son lot. Aucune IA. Vous validez/corrigez chaque ligne avant application.</p>
             <p style="font-size:11px;color:var(--text-light);margin-top:4px;">Import entreprise (mail/pièce .pdf, .docx, .txt, .eml) : repère nom, lot, contact, effectif, tél., mail et SIRET par motifs de texte (aucune IA) et ouvre une nouvelle carte à vérifier. Le SIRET repéré permet ensuite de remplir raison sociale/adresse officielles via « Vérifier au registre officiel ».</p>
             <p style="font-size:11px;color:var(--text-light);margin-top:4px;">Avant signature des devis : « Proposer les lots (CBT) » crée une carte par lot déjà repéré dans les CBT déposés et pas encore présent ci-dessus, avec le lot (+ date/durée si un planning est déjà importé pour ce corps de métier) pré-rempli — la raison sociale reste à renseigner quand une entreprise réelle sera désignée pour ce lot.</p>
+          </div>
+        </div>
+
+        <div class="form-card">
+          <div class="form-card-header">&#127959; Entreprises intervenantes</div>
+          <div class="form-card-body">
+            <div class="entreprise-list" id="entreprise-list"></div>
           </div>
         </div>
 
